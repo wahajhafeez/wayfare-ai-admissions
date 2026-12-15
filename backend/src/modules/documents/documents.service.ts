@@ -29,6 +29,8 @@ import { DocumentsRepository } from './documents.repository.js';
 const UPLOAD_URL_TTL_SECONDS = 10 * 60;
 const DOWNLOAD_URL_TTL_SECONDS = 5 * 60;
 const STALE_PENDING_MS = 60 * 60 * 1000;
+/** The verified copy lives next to the upload key; no upload link is ever signed for it. */
+const VERIFIED_SUFFIX = '.verified';
 
 const notFound = (what = 'Document') =>
   new AppException(
@@ -119,7 +121,9 @@ export class DocumentsService {
    *
    * The signed upload link stays valid for a few minutes after this call, so the object under
    * the upload key could still be replaced. Everything is therefore checked on a server-side
-   * copy under a key no link was ever signed for, and only that copy is kept.
+   * copy under a key no link was ever signed for, and only that copy is kept. The row is claimed
+   * first (its key moves to the copy's key in one UPDATE), so two calls can't verify at once and
+   * every clean-up path knows about the copy from the moment it can exist.
    */
   async completeUpload(
     userId: string,
@@ -132,39 +136,84 @@ export class DocumentsService {
         throw this.unsupported(doc.rejectionReason ?? 'This file was rejected');
       return toDocument(doc); // idempotent
     }
+    const stillChecking = new AppException(
+      HttpStatus.CONFLICT,
+      ERROR_CODES.UPLOAD_INCOMPLETE,
+      'This file is still being checked. Try again in a moment.',
+    );
+    if (doc.storageKey.endsWith(VERIFIED_SUFFIX)) throw stillChecking;
 
-    if ((await this.storage.size(doc.storageKey)) === null) {
+    const uploadKey = doc.storageKey;
+    const size = await this.storage.size(uploadKey);
+    if (size === null) {
       throw new AppException(
         HttpStatus.CONFLICT,
         ERROR_CODES.UPLOAD_INCOMPLETE,
         "We haven't received the file yet",
       );
     }
-    const uploadKey = doc.storageKey;
-    const finalKey = `${uploadKey}.verified`;
-    await this.storage.copy(uploadKey, finalKey);
-    await this.storage.delete(uploadKey);
-    const rejectCopy = (reason: string) =>
-      this.reject({ ...doc, storageKey: finalKey }, userId, meta, reason);
+    // Checked before anything is read into memory.
+    if (size !== doc.sizeBytes)
+      return this.reject(
+        doc,
+        userId,
+        meta,
+        'The uploaded file does not match what was declared',
+      );
 
-    const bytes = await this.storage.read(finalKey);
-    if (bytes.byteLength !== doc.sizeBytes)
-      return rejectCopy('The uploaded file does not match what was declared');
+    const finalKey = `${uploadKey}${VERIFIED_SUFFIX}`;
+    const claimed = await this.repo.claimForVerification(
+      doc.id,
+      uploadKey,
+      finalKey,
+    );
+    if (!claimed) throw stillChecking; // another request is verifying this upload
 
-    const actualType = sniffContentType(bytes);
-    if (!actualType)
-      return rejectCopy('Only PDF, JPG and PNG files are accepted');
+    let bytes: Uint8Array;
+    let actualType: ReturnType<typeof sniffContentType>;
+    let clean: boolean;
+    try {
+      await this.storage.copy(uploadKey, finalKey);
+      bytes = await this.storage.read(finalKey);
+      actualType = sniffContentType(bytes);
+      // Scanned here, not only before AI reading: every stored file can be downloaded again.
+      clean = actualType !== null && (await this.scanner.scan(bytes)).clean;
+    } catch (error) {
+      // Storage or scanner trouble: drop the copy and release the claim so a retry can work.
+      await this.storage.delete(finalKey).catch(() => undefined);
+      await this.repo.update(doc.id, { storageKey: uploadKey });
+      throw error;
+    }
 
-    // Scanned here, not only before AI reading: every stored file can be downloaded again.
-    if (!(await this.scanner.scan(bytes)).clean)
-      return rejectCopy('This file failed the safety check');
+    const reason =
+      bytes.byteLength !== doc.sizeBytes
+        ? 'The uploaded file does not match what was declared'
+        : !actualType
+          ? 'Only PDF, JPG and PNG files are accepted'
+          : !clean
+            ? 'This file failed the safety check'
+            : null;
+    if (reason || !actualType) {
+      return this.reject(
+        claimed,
+        userId,
+        meta,
+        reason ?? 'Only PDF, JPG and PNG files are accepted',
+      );
+    }
 
     const updated = await this.repo.update(doc.id, {
       status: 'uploaded',
-      storageKey: finalKey,
       contentType: actualType, // trust the bytes, not the browser's label
       sha256: createHash('sha256').update(bytes).digest('hex'),
       uploadedAt: new Date(),
+    });
+    // Only the verified copy is kept.
+    await this.storage.delete(uploadKey).catch((error: unknown) => {
+      this.logger.warn(
+        { documentId: doc.id, error: String(error) },
+        'Could not delete the upload key after verification',
+      );
     });
     await this.audit.record({
       action: 'document.uploaded',
@@ -180,6 +229,18 @@ export class DocumentsService {
       requestId: meta.requestId,
     });
     return toDocument(updated);
+  }
+
+  /**
+   * Removes everything stored for a document: its current key and the other key of the pair
+   * (upload key / verified copy), so no clean-up path can leave a copy of a passport behind.
+   */
+  private async deleteObjects(doc: Pick<DocumentRow, 'storageKey'>) {
+    const base = doc.storageKey.endsWith(VERIFIED_SUFFIX)
+      ? doc.storageKey.slice(0, -VERIFIED_SUFFIX.length)
+      : doc.storageKey;
+    await this.storage.delete(base);
+    await this.storage.delete(`${base}${VERIFIED_SUFFIX}`);
   }
 
   async list(userId: string): Promise<DocumentDto[]> {
@@ -220,7 +281,7 @@ export class DocumentsService {
   /** Removes the stored file now; keeps the row (soft-deleted) for the audit trail. */
   async delete(userId: string, id: string, meta: RequestMeta): Promise<void> {
     const doc = await this.findOwnedOrThrow(userId, id);
-    await this.storage.delete(doc.storageKey);
+    await this.deleteObjects(doc);
     await this.repo.update(doc.id, { deletedAt: new Date() });
     await this.audit.record({
       action: 'document.deleted',
@@ -249,7 +310,7 @@ export class DocumentsService {
     meta: RequestMeta,
     reason: string,
   ): Promise<never> {
-    await this.storage.delete(doc.storageKey);
+    await this.deleteObjects(doc);
     await this.repo.update(doc.id, {
       status: 'rejected',
       rejectionReason: reason,
@@ -286,7 +347,7 @@ export class DocumentsService {
     let removed = 0;
     for (const doc of stale) {
       try {
-        await this.storage.delete(doc.storageKey);
+        await this.deleteObjects(doc);
         await this.repo.update(doc.id, { deletedAt: now });
         removed += 1;
       } catch (error) {
@@ -307,7 +368,7 @@ export class DocumentsService {
     );
     for (const doc of stale) {
       try {
-        await this.storage.delete(doc.storageKey);
+        await this.deleteObjects(doc);
         await this.repo.update(doc.id, { deletedAt: new Date() });
       } catch (error) {
         this.logger.warn(

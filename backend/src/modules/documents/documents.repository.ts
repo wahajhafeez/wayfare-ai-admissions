@@ -132,6 +132,29 @@ export class DocumentsRepository {
       .limit(limit);
   }
 
+  /**
+   * Atomically claims a pending upload for verification by moving its key to the verified copy's
+   * key. Only one caller gets the row back; everyone else sees no row.
+   */
+  async claimForVerification(
+    id: string,
+    uploadKey: string,
+    finalKey: string,
+  ): Promise<DocumentRow | undefined> {
+    const [row] = await this.db
+      .update(documents)
+      .set({ storageKey: finalKey, updatedAt: new Date() })
+      .where(
+        and(
+          eq(documents.id, id),
+          eq(documents.status, 'pending_upload'),
+          eq(documents.storageKey, uploadKey),
+        ),
+      )
+      .returning();
+    return row;
+  }
+
   /** Marks documents left in `processing` since before `olderThan` as failed; returns them. */
   failStuckProcessing(olderThan: Date): Promise<DocumentRow[]> {
     return this.db

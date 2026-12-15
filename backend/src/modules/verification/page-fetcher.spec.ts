@@ -2,6 +2,7 @@ import {
   hashContent,
   isPublicAddress,
   isSafeTarget,
+  pinnedLookup,
   robotsAllows,
   visibleText,
 } from './page-fetcher.js';
@@ -21,6 +22,15 @@ describe('page fetcher target checks (SSRF)', () => {
       'fe80::1',
       'fd00::1',
       '::ffff:10.0.0.1',
+      '::10.0.0.1', // IPv4-compatible
+      '::ffff:0:a00:1',
+      '64:ff9b::a00:1', // NAT64
+      '64:ff9b:1::1',
+      '2002:a00:1::1', // 6to4
+      '2001::1', // Teredo
+      '2001:db8::1',
+      'fec0::1',
+      'ff02::1',
       'not-an-ip',
     ])
       expect(isPublicAddress(ip), ip).toBe(false);
@@ -50,6 +60,17 @@ describe('page fetcher target checks (SSRF)', () => {
         throw new Error('ENOTFOUND');
       }),
     ).toBe(false);
+  });
+});
+
+describe('pinned DNS lookup', () => {
+  // The lookup used for the connection itself refuses a name that resolves to a private
+  // address, whatever an earlier check saw (DNS rebinding).
+  it('refuses localhost at connect time', async () => {
+    const error = await new Promise<Error | null>((resolve) =>
+      pinnedLookup('localhost', {}, (e) => resolve(e)),
+    );
+    expect(error?.message).toMatch(/Refused non-public address/);
   });
 });
 

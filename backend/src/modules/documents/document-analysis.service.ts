@@ -135,11 +135,9 @@ export class DocumentAnalysisService {
 
     try {
       const bytes = await this.storage.read(doc.storageKey);
-      // The file must still be the one that was verified at upload.
-      if (
-        doc.sha256 &&
-        createHash('sha256').update(bytes).digest('hex') !== doc.sha256
-      ) {
+      // The file must still be the one that was verified at upload (no hash = never verified).
+      if (createHash('sha256').update(bytes).digest('hex') !== doc.sha256) {
+        await this.storage.delete(doc.storageKey);
         await this.repo.update(doc.id, {
           status: 'rejected',
           rejectionReason: 'The stored file changed after it was checked',

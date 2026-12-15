@@ -27,7 +27,10 @@ export class PgBossJobQueue
   readonly boss: PgBoss;
   private readonly logger = new Logger(PgBossJobQueue.name);
 
-  constructor(env: Env, role: QueueRole) {
+  constructor(
+    env: Env,
+    private readonly role: QueueRole,
+  ) {
     this.boss = new PgBoss({
       connectionString: env.DATABASE_URL,
       schema: 'pgboss',
@@ -58,7 +61,8 @@ export class PgBossJobQueue
       const existing = await this.boss.getQueue(name);
       if (!existing) {
         await this.boss.createQueue(name, wanted);
-      } else if (existing.policy !== wanted.policy) {
+      } else if (existing.policy !== wanted.policy && this.role === 'worker') {
+        // Only the worker does this (one process, so two boots can't race over the same queue).
         // A queue's policy can't be changed in place. Jobs still waiting in it are dropped; the
         // maintenance job and the 6-hourly scan put the work back.
         this.logger.warn(
@@ -81,10 +85,17 @@ export class PgBossJobQueue
     options: { singletonKey?: string } = {},
   ): Promise<void> {
     const data = jobPayloadSchemas[name].parse(payload);
-    await this.boss.send(
+    const id = await this.boss.send(
       name,
       data,
       options.singletonKey ? { singletonKey: options.singletonKey } : {},
     );
+    // null = the queue's policy refused it because a job with this key is already queued or
+    // running. That job does the work; say so, so a "lost" request can be traced.
+    if (id === null)
+      this.logger.log(
+        { queue: name, singletonKey: options.singletonKey },
+        'Job not queued: one with the same key is already queued or running',
+      );
   }
 }
