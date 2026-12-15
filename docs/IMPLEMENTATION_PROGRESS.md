@@ -304,3 +304,38 @@ Started 2026-11-26 (TU Delft, UvA, Twente notes in `docs/PHASE_2_BACKLOG.md`). N
 - 2026-11-04 — T2 Student profile schema + UI.
 - 2026-11-04 — T1 Auth + RBAC scaffold.
 - 2026-11-03 — T0 project setup.
+
+## 2026-12-15 — Review findings closed (Windows machine)
+
+Second review pass after the move to the Windows machine; the 2026-12-13 findings that needed no new
+decision are fixed. Checks: typecheck, lint, `next build`, shared 24 · backend unit 69 · backend e2e 77 ·
+frontend 33 = **203 green** (run on a Linux copy of the repo; e2e in batches).
+
+Wrong facts (product rules 2 and 3)
+- Matcher: subject rule matches whole words one way; two minimums for the same English test are not
+  alternatives (meets only if every one is met, otherwise `uncertain`); `intakeDeadlines` returns the other
+  upcoming deadlines and the API exposes them as `otherDeadlines`.
+- Programs in `needs_reverification` stay visible to students with `PROGRAM_RECHECK_NOTICE`; every verdict
+  is `uncertain`.
+- Roadmap engine: no 14-day default (a step without a processing time has no date), no invented document
+  list or result times; planning buffers are labelled as Wayfare's own.
+- Re-verification: the baseline check is queued when a source is saved or verified; the scan also takes
+  sources without a baseline; a retried job reports the change again so programs are always flagged.
+- Attestation rules: saved in one transaction with a verification log on the step.
+
+Security and reliability
+- Uploads are verified on a server-side copy (`<key>.verified`); malware scan at upload; hash re-checked
+  before analysis. `ObjectStorage.copy` added.
+- Page fetcher: redirects followed by hand with https + public-address checks per hop; streamed size cap.
+- Timeouts: S3 client, Postgres pool, web → API fetch, upload XHR. Security headers on API and web.
+- Documents can no longer stay in `processing`; `document.analyze` and `source.reverify` queues use the
+  `exclusive` policy (not yet tried against a real Postgres).
+
+Web
+- Admin navigation only for admins; admins land on `/admin`; deadline sources on `/matches` and `/roadmap`;
+  unique field ids; errors shown for shortlist and task saves; `app/error.tsx`; copy fixes.
+- `admin:create` builds into `backend/dist-scripts`.
+
+Not done, on purpose: every item marked **(S)** in `.claude/docs/REMAINING_WORK.md` (needs written security
+criteria and a reviewer), TOEFL 1–6 scale, admin list paging, Playwright (new dependency), verified data,
+payment provider, deploy, email.

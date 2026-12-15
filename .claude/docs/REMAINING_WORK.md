@@ -24,33 +24,33 @@ Wrong facts shown to students (product rules 2 and 3):
   read: a task whose fact changed gets `changedSincePlan`, the roadmap gets `isOutdated`, and a task's source
   now carries the fact's own stale / conflict state. Nothing is rewritten until the student rebuilds.
   `backend/src/modules/roadmap/engine.ts` (`diffAgainstLivePlan`), `roadmap.service.ts`; 5 unit + 1 e2e test.
-- [ ] **Re-verification can mark a changed page "verified".** The content-hash baseline is taken on the first job
-  run, not when the admin verified. `backend/src/modules/verification/source-check.service.ts`.
-- [ ] **Roadmap engine invents facts and attaches a source to them** (14-day default processing time, a fixed
-  document list, English-test timing). `backend/src/modules/roadmap/engine.ts`.
-- [ ] **Subject rule gives a false `meets`** through two-way substring matching ("Art" matches "Artificial
-  Intelligence"). `backend/src/modules/matching/matcher.ts` (`case 'subject'`).
-- [ ] **Parallel facts are resolved silently.** `appliesTo` on deadlines is ignored and duplicate English
-  requirements count as alternatives; no partial unique indexes. `matcher.ts`, `schema/catalog.ts`.
-- [ ] **Attestation rules have no source, no verification log and no transaction.**
-  `backend/src/modules/roadmap/attestation.service.ts` (`saveRule`).
-- [ ] Deadlines on `/matches` and `/roadmap` render without a source or stale/conflict marker.
-  `frontend/src/app/(student)/matches/page.tsx`, `roadmap/page.tsx`.
-- [ ] Programs in `needs_reverification` vanish from matches, shortlist and roadmap with no notice.
+- [x] **Re-verification can mark a changed page "verified".** The content-hash baseline is taken on the first job
+  run, not when the admin verified. `backend/src/modules/verification/source-check.service.ts`. (fixed 2026-12-15) Saving or verifying a source now queues its baseline check at once; the scan also picks up any source without a baseline.
+- [x] **Roadmap engine invents facts and attaches a source to them** (14-day default processing time, a fixed
+  document list, English-test timing). `backend/src/modules/roadmap/engine.ts`. (fixed 2026-12-15) No default processing time (a step without one has no date), no invented document list, buffers are labelled as Wayfare's own.
+- [x] **Subject rule gives a false `meets`** through two-way substring matching ("Art" matches "Artificial
+  Intelligence"). `backend/src/modules/matching/matcher.ts` (`case 'subject'`). (fixed 2026-12-15) Whole-word match, one direction only.
+- [x] **Parallel facts are resolved silently.** `appliesTo` on deadlines is ignored and duplicate English
+  requirements count as alternatives; no partial unique indexes. `matcher.ts`, `schema/catalog.ts`. (fixed 2026-12-15) in code: other deadlines for the intake are returned (`otherDeadlines`) and shown; two minimums for one test are no longer alternatives. Still open: partial unique indexes (needs a migration and a decision on what counts as a duplicate).
+- [x] **Attestation rules have no source, no verification log and no transaction.**
+  `backend/src/modules/roadmap/attestation.service.ts` (`saveRule`). (fixed 2026-12-15) One transaction; the change is logged against the step and its source. Still open: a `source_id` of the rule's own (migration + form field).
+- [x] Deadlines on `/matches` and `/roadmap` render without a source or stale/conflict marker.
+  `frontend/src/app/(student)/matches/page.tsx`, `roadmap/page.tsx`. (fixed 2026-12-15)
+- [x] Programs in `needs_reverification` vanish from matches, shortlist and roadmap with no notice. (fixed 2026-12-15) They stay listed with a notice and every verdict is `uncertain`.
 
 Found in the click-through (2026-12-14):
-- [ ] A student who opens `/admin` gets the 404, but the admin navigation (Queue, Sources, …) is rendered
-  around it. `frontend/src/app/(admin)/layout.tsx`: render the nav only after the role check.
-- [ ] An admin who signs in lands on the student `/dashboard`; send `platform_admin` to `/admin`.
-- [ ] Copy: degree level option reads "Phd" (should be "PhD") in the program form; the profile English-test
-  card still says "once matching is available".
-- [ ] With `LLM_PROVIDER=fake` every document shows "This doesn't look like the type you chose"; make the fake
-  reading say it is a placeholder instead.
+- [x] A student who opens `/admin` gets the 404, but the admin navigation (Queue, Sources, …) is rendered
+  around it. `frontend/src/app/(admin)/layout.tsx`: render the nav only after the role check. (fixed 2026-12-15)
+- [x] An admin who signs in lands on the student `/dashboard`; send `platform_admin` to `/admin`. (fixed 2026-12-15)
+- [x] Copy: degree level option reads "Phd" (should be "PhD") in the program form; the profile English-test
+  card still says "once matching is available". (fixed 2026-12-15)
+- [x] With `LLM_PROVIDER=fake` every document shows "This doesn't look like the type you chose"; make the fake
+  reading say it is a placeholder instead. (fixed 2026-12-15) The placeholder repeats the chosen type.
 - [ ] Once, the API and worker watchers recompiled about 13 times in 2 minutes with no file change, so the API
   refused connections. Not reproduced; cause unknown. If it returns, run `nest start --watch` with
   `TSC_WATCHFILE` diagnostics before guessing.
-- [ ] `pnpm run admin:create` deletes `backend/dist` under a running `dev:api` (see GOTCHAS). Build it to its
-  own folder.
+- [x] `pnpm run admin:create` deletes `backend/dist` under a running `dev:api` (see GOTCHAS). Build it to its
+  own folder. (fixed 2026-12-15) It builds into `backend/dist-scripts`.
 
 Security:
 - [ ] **(S) Production gates depend on `NODE_ENV`, which defaults to `development`.** With it unset the test
@@ -62,24 +62,24 @@ Security:
   counter. `backend/src/modules/auth/`, `frontend/src/lib/api/client.ts`.
 - [ ] **(S) Only sign-in and sign-up are rate-limited.** `GET /matches` runs about 6 queries per program on a
   pool of 10. Add a global throttle and batch the program loading.
-- [ ] **Upload can be swapped after verification.** The presigned PUT URL stays valid after `/complete`.
-  Copy to a final key or re-check the hash. `backend/src/modules/documents/documents.service.ts`.
-- [ ] **Malware scan only runs for analysed documents.** Scan in `completeUpload`.
-- [ ] **SSRF in source re-verification.** Redirects are followed without re-checking https or private
-  addresses, and the size cap is skipped for chunked bodies. `modules/verification/page-fetcher.ts`.
-- [ ] **No timeouts** on S3, Postgres, the frontend API `fetch` or the upload XHR (security rule 4.13).
+- [x] **Upload can be swapped after verification.** The presigned PUT URL stays valid after `/complete`.
+  Copy to a final key or re-check the hash. `backend/src/modules/documents/documents.service.ts`. (fixed 2026-12-15) Checks run on a server-side copy under `<key>.verified`; only that copy is kept, and analysis re-checks the hash.
+- [x] **Malware scan only runs for analysed documents.** Scan in `completeUpload`. (fixed 2026-12-15)
+- [x] **SSRF in source re-verification.** Redirects are followed without re-checking https or private
+  addresses, and the size cap is skipped for chunked bodies. `modules/verification/page-fetcher.ts`. (fixed 2026-12-15) Every redirect hop is re-checked (https, public address) and the body is read as a stream with the cap. DNS rebinding between check and connect is not closed: add network egress rules at deploy (D5).
+- [x] **No timeouts** on S3, Postgres, the frontend API `fetch` or the upload XHR (security rule 4.13). (fixed 2026-12-15)
 - [ ] **(S) Server actions do not check the role themselves**; they rely on the API. Call `requireRole` first.
-- [ ] No security headers (CSP, HSTS, frame-ancestors) in `frontend/next.config.ts` or the API.
+- [x] No security headers (CSP, HSTS, frame-ancestors) in `frontend/next.config.ts` or the API. (fixed 2026-12-15) except a `script-src` CSP for the web app (needs nonces; do it with D5).
 - [ ] **(S) Sign-up reveals registered emails** (`409 EMAIL_TAKEN`); fix together with D6 email.
 - [x] Sign-out did not clear the `__Host-` cookie in production (fixed 2026-12-13, with a test).
 
 Reliability:
-- [ ] A document can stay in `processing` forever when the enqueue or the last job attempt fails.
-- [ ] `singletonKey` does not dedupe on pg-boss 12 with the default queue policy, so jobs can run twice.
-- [ ] `source.reverify` is not idempotent across its two steps.
-- [ ] The "no probability" e2e check runs after `schema.parse`, which strips unknown keys; assert on the raw body.
-- [ ] Duplicate element ids across admin forms (`field-${name}`); use `useId()`.
-- [ ] Admin lists stop at 100 rows with no paging; failed task/shortlist saves show no error; no `error.tsx`.
+- [x] A document can stay in `processing` forever when the enqueue or the last job attempt fails. (fixed 2026-12-15) Failed enqueue reverts the status; the cleanup job fails analyses stuck for 45 minutes.
+- [x] `singletonKey` does not dedupe on pg-boss 12 with the default queue policy, so jobs can run twice. (fixed 2026-12-15) Those queues use the `exclusive` policy. **Not yet run against a real Postgres**: start the worker once and check the log for "Recreating queue".
+- [x] `source.reverify` is not idempotent across its two steps. (fixed 2026-12-15)
+- [x] The "no probability" e2e check runs after `schema.parse`, which strips unknown keys; assert on the raw body. (fixed 2026-12-15) for matches. Catalog test still parses first.
+- [x] Duplicate element ids across admin forms (`field-${name}`); use `useId()`. (fixed 2026-12-15)
+- [ ] Admin lists stop at 100 rows with no paging. (Failed task/shortlist saves now show an error and there is an `error.tsx`: fixed 2026-12-15.)
 
 Dependencies and tooling:
 - [x] **cross-spawn 7.0.6** (dev only, through eslint) had one Critical and two High advisories on Windows.

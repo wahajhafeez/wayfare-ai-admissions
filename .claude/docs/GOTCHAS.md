@@ -18,7 +18,7 @@ Each of these cost real time once. Check here before debugging from scratch.
 | Port 3000 is already taken, or `pnpm run doctor` says "Web app is running on :3000" before you started it | Another project uses port 3000 (doctor only checks that the port answers) | Start the web app on another port: `PORT=3001 pnpm run dev:web` (PowerShell: `$env:PORT=3001` first), then open `http://localhost:3001` |
 | `pnpm run setup` hangs at "Starting Postgres + MinIO" on a new machine | The first image download stalled (slow network, or the laptop went to sleep) | Stop it, run `docker compose pull` to see the progress, then `pnpm run setup` again |
 | `docker compose up` says the image digest was not found after you changed a tag | Images are pinned by digest in `docker-compose.yml` (security rule 5.5) | Pull the tag, then copy the new digest as the comment in that file explains |
-| Every form says "We couldn't complete that right now … [dev: fetch failed]" right after `pnpm run admin:create` | `admin:create` runs `nest build`, which deletes `backend/dist` while `dev:api` is serving from it; the API exits with `Cannot find module …\dist\main` | Create the admin before starting `dev:api`, or stop and start `pnpm run dev:api` afterwards |
+| `admin:create` used to stop a running `dev:api` | Fixed 2026-12-15: it builds into `backend/dist-scripts`, not `backend/dist` | Nothing to do; if `[dev: fetch failed]` appears, check that `dev:api` is still running |
 | Document reading never finishes | Worker not running | `pnpm run dev:worker` (third terminal). `pnpm run doctor` reports it |
 
 ## Frontend (Next.js 16)
@@ -44,6 +44,7 @@ Each of these cost real time once. Check here before debugging from scratch.
 | POST that isn't a create returns 201 | Nest default | `@HttpCode(200)` (verify, resolve, roadmap generate, test-payment complete) |
 | e2e fails with `PGlite failed to initialize properly` / `Worker exited unexpectedly` while the dev servers run | Not enough free memory on a 16 GB laptop (each e2e worker starts a WASM Postgres) | Stop `dev:api`, `dev:worker` and `dev:web` (and other heavy apps), then run `pnpm run test:e2e` again |
 | e2e workers die with `Fatal process out of memory: Zone`, or hooks time out at 10 s | One PGlite (WASM Postgres) per test file, all in parallel | `vitest.config.e2e.ts` caps it at `maxWorkers: 2` and `hookTimeout: 60_000`; keep those |
+| A stored document's key ends in `.verified` | Uploads are checked on a server-side copy; the key the upload link was signed for is deleted | Expected. Tests: look for `${key}.verified` |
 | e2e suite takes ~2 min | PGlite runs real migrations per file | Normal. Run one file: `pnpm exec vitest run --config vitest.config.e2e.ts test/roadmap.e2e-spec.ts` |
 | Changing a constructor of `JobHandlers` breaks `document-analysis.e2e-spec.ts` | The test builds `JobHandlers` by hand | Update the test's constructor call |
 
