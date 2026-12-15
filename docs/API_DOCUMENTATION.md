@@ -208,7 +208,7 @@ active program citing it → `needs_reverification` (facts untouched); 3 consecu
 ### Matching — `student` role only (T7)
 | Method & path | Response | Notes |
 |---|---|---|
-| `GET /matches` | `matchesResponseSchema` | `{ profileReady, missing[], matches[] }`; each match has `bucket`, `counts`, `nextDeadline`, `shortlisted` — **no score** |
+| `GET /matches` | `matchesResponseSchema` | `{ profileReady, missing[], matches[] }`; each match has `bucket`, `counts`, `nextDeadline`, `otherDeadlines` (other upcoming deadlines for the intake), `shortlisted` — **no score** |
 | `GET /matches/:programId` | `matchDetailSchema` | Every check: `{ key, label, verdict, reason, isMandatory, source }`. 404 if not a candidate |
 | `PUT /matches/:programId/shortlist` · `DELETE …` | 204 | Shortlist drives the roadmap |
 

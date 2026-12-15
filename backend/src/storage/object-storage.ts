@@ -32,5 +32,7 @@ export interface ObjectStorage {
   size(key: string): Promise<number | null>;
   /** Whole object. Only used for files under MAX_UPLOAD_BYTES. */
   read(key: string): Promise<Uint8Array>;
+  /** Server-side copy inside the bucket. */
+  copy(fromKey: string, toKey: string): Promise<void>;
   delete(key: string): Promise<void>;
 }

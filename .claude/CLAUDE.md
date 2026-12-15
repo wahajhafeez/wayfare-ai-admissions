@@ -15,7 +15,7 @@
 then the `CLAUDE.md` of the workspace you'll touch: `frontend/.claude/CLAUDE.md` or `backend/.claude/CLAUDE.md`.
 Skill `project-onboarding` walks through it.
 
-- **Built:** all "First 10 development tickets" T1–T10 (T10 payment = test mode only). 193 tests green.
+- **Built:** all "First 10 development tickets" T1–T10 (T10 payment = test mode only). 203 tests green (2026-12-15).
 - **Not built / not done:** real verified data (catalog is empty on purpose), real payment provider (D4),
   deployment (D5/D9/D10), email (D6), paid LLM tier, live browser test of T5–T10.
 - **What to do next:** `.claude/docs/REMAINING_WORK.md` (P0 first) → detail in `docs/PHASE_2_BACKLOG.md`.

@@ -37,6 +37,11 @@ export const programMatchSchema = z.object({
   counts: verdictCountsSchema,
   /** Next application deadline for the student's target intake, if the catalog has one. */
   nextDeadline: deadlineSchema.nullable(),
+  /**
+   * Other upcoming application deadlines for the same intake (a program can list one per applicant
+   * group). Wayfare shows the earliest as `nextDeadline` and never picks one silently.
+   */
+  otherDeadlines: z.array(deadlineSchema),
   /** Every application deadline for the target intake has passed. */
   deadlinesPassed: z.boolean(),
   shortlisted: z.boolean(),
@@ -58,5 +63,12 @@ export const matchDetailSchema = programMatchSchema.extend({
 export type MatchDetail = z.infer<typeof matchDetailSchema>;
 
 /** Shown wherever matches appear. */
+/** Shown on a program whose source page changed and whose facts an admin has not re-checked yet. */
+export const PROGRAM_RECHECK_NOTICE =
+  'A source for this program changed and Wayfare is re-checking its facts. Treat everything below as unconfirmed until that is done.';
+
+export const SEVERAL_DEADLINES_NOTICE =
+  'This program lists more than one application deadline for your intake. The earliest is shown — check on the source which one applies to you.';
+
 export const MATCH_DISCLAIMER =
   'Wayfare checks your profile against requirements it has verified from official sources. It does not predict or guarantee admission — the university decides.';

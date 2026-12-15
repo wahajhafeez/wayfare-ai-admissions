@@ -169,6 +169,7 @@ describe('Documents (e2e)', () => {
     const res = await u.complete().expect(422);
     expect(res.body.error.code).toBe('UNSUPPORTED_FILE');
     expect(t.storage.objects.has(u.key)).toBe(false);
+    expect(t.storage.objects.has(`${u.key}.verified`)).toBe(false);
     const [row] = await t.db
       .select()
       .from(documents)
@@ -223,7 +224,57 @@ describe('Documents (e2e)', () => {
       .delete(`${D}/${u.id}`)
       .set('Authorization', other.auth)
       .expect(404);
-    expect(t.storage.objects.has(u.key)).toBe(true);
+    // Kept, but only as the verified copy: the key the upload link was signed for is gone.
+    expect(t.storage.objects.has(`${u.key}.verified`)).toBe(true);
+    expect(t.storage.objects.has(u.key)).toBe(false);
+  });
+
+  it('leaves nothing behind when verification fails half-way, and lets a retry work', async () => {
+    const { auth } = await signUpStudent(t.app);
+    const u = await upload(auth, passport(PDF), PDF);
+    // Storage trouble right after the copy was made.
+    const read = t.storage.read.bind(t.storage);
+    t.storage.read = async () => {
+      throw new Error('storage blip');
+    };
+    await u.complete().expect(500);
+    t.storage.read = read;
+    expect(t.storage.objects.has(`${u.key}.verified`)).toBe(false); // no orphaned copy
+    expect(t.storage.objects.has(u.key)).toBe(true); // the upload is still there to retry
+    await u.complete().expect(200);
+    expect([...t.storage.objects.keys()]).toEqual([`${u.key}.verified`]);
+  });
+
+  it('lets only one request verify an upload, and deletes both keys with the document', async () => {
+    const { auth } = await signUpStudent(t.app);
+    const u = await upload(auth, passport(PDF), PDF);
+    // Another request already claimed this upload (its key now names the verified copy).
+    await t.db
+      .update(documents)
+      .set({ storageKey: `${u.key}.verified` })
+      .where(eq(documents.id, u.id));
+    const busy = await u.complete().expect(409);
+    expect(busy.body.error.message).toMatch(/still being checked/);
+
+    // Deleting removes the upload key and the verified copy, whichever the row points at.
+    t.storage.simulateUpload(`${u.key}.verified`, PDF);
+    await http().delete(`${D}/${u.id}`).set('Authorization', auth).expect(204);
+    expect(t.storage.objects.size).toBe(0);
+  });
+
+  it('ignores a file swapped in through the still-valid upload link', async () => {
+    const { auth } = await signUpStudent(t.app);
+    const u = await upload(auth, passport(PDF), PDF);
+    await u.complete().expect(200);
+    // The signed PUT link outlives /complete; a second PUT lands on the old key only.
+    t.storage.simulateUpload(u.key, new TextEncoder().encode('MZ not a pdf'));
+    const kept = t.storage.objects.get(`${u.key}.verified`);
+    expect(kept && Buffer.from(kept).equals(Buffer.from(PDF))).toBe(true);
+    const [row] = await t.db
+      .select()
+      .from(documents)
+      .where(eq(documents.id, u.id));
+    expect(row?.storageKey).toBe(`${u.key}.verified`);
   });
 
   it('only links to the caller’s own qualifications', async () => {

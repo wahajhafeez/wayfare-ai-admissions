@@ -207,6 +207,63 @@ describe('attestation rules engine', () => {
       sourceId: src.id,
     });
     expect(tasks.every((t) => t.weekIndex >= 1)).toBe(true);
+
+    // Product rule 2: buffers are labelled as Wayfare's own, and no document list is invented.
+    const text = tasks.map((t) => t.why).join(' ');
+    expect(text).toMatch(/planning buffer/);
+    expect(text).not.toMatch(/motivation letter|few weeks|portals get slow/i);
+  });
+
+  it('gives a step with no processing time on file no date, and never a made-up one', () => {
+    const checklist = resolveChecklist(
+      [rule(COLLECT, 1), rule(IBCC, 2)],
+      [
+        step(COLLECT, 'Collect originals', 7),
+        { ...step(IBCC, 'IBCC equivalence', 30), processingDaysMax: null },
+      ],
+      ctx(facts()),
+    );
+    const { tasks } = generatePlan(facts(), [], checklist, '2026-11-26');
+    const ibcc = tasks.find((t) => t.key === `attestation:${IBCC}`);
+    expect(ibcc).toMatchObject({ dueOn: null, atRisk: false, weekIndex: 1 });
+    // No deadline and no test on file: the English task has no invented date either.
+    expect(tasks.find((t) => t.key === 'english-test')?.dueOn).toBeNull();
+  });
+
+  it('says so when a program lists several deadlines or is being re-checked', () => {
+    const deadline = (id: string, dueOn: string, appliesTo: string) => ({
+      id,
+      kind: 'application',
+      intakeSeason: 'autumn',
+      intakeYear: 2027,
+      dueOn,
+      appliesTo,
+      timezone: 'Europe/Amsterdam',
+      source: src,
+    });
+    const program = {
+      id: '01a21400-0000-7000-8000-0000000000f2',
+      name: 'MSc Two Deadlines',
+      status: 'needs_reverification',
+      university: {
+        id: 'u',
+        name: 'Example',
+        city: 'Delft',
+        countryCode: 'NL',
+      },
+      source: src,
+      portal: null,
+      languageRequirements: [],
+      deadlines: [
+        deadline('d1', '2027-01-15', 'non-EU applicants'),
+        deadline('d2', '2027-04-01', 'EU applicants'),
+      ],
+    } as unknown as ProgramDetail;
+    const { tasks } = generatePlan(facts(), [program], [], '2026-11-26');
+    const apply = tasks.find((t) => t.key === `apply:${program.id}`);
+    expect(apply?.dueOn).toBe('2027-01-15'); // the earliest, so nothing is missed
+    expect(apply?.why).toMatch(/more than one application deadline/);
+    expect(apply?.why).toMatch(/re-checking its facts/);
   });
 
   // Product rule 2: a saved plan must not keep showing a fact that has since changed or been
@@ -240,9 +297,9 @@ describe('attestation rules engine', () => {
     const applyKey = 'apply:01a21400-0000-7000-8000-0000000000f1';
 
     it('reports nothing when the facts are the same', () => {
-      expect(diffAgainstLivePlan(saved, plan(programWith('2027-01-15')))).toEqual(
-        { changedKeys: new Set(), isOutdated: false },
-      );
+      expect(
+        diffAgainstLivePlan(saved, plan(programWith('2027-01-15'))),
+      ).toEqual({ changedKeys: new Set(), isOutdated: false });
     });
 
     it('marks the tasks that rely on a deadline the admin moved', () => {
@@ -257,7 +314,10 @@ describe('attestation rules engine', () => {
     });
 
     it('marks every task of a program that left the plan', () => {
-      const { changedKeys, isOutdated } = diffAgainstLivePlan(saved, plan(null));
+      const { changedKeys, isOutdated } = diffAgainstLivePlan(
+        saved,
+        plan(null),
+      );
       expect(isOutdated).toBe(true);
       expect(changedKeys.has(applyKey)).toBe(true);
     });

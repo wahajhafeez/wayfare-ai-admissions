@@ -20,6 +20,18 @@ export type JobPayload<N extends JobName> = z.output<
   (typeof jobPayloadSchemas)[N]
 >;
 
+/**
+ * `exclusive`: at most one queued or active job per `singletonKey`, which is what JobQueue.enqueue
+ * promises. With pg-boss's default `standard` policy a singletonKey alone does not dedupe, so the
+ * same document or source could be processed twice.
+ */
+export const JOB_QUEUE_POLICY: Record<JobName, 'standard' | 'exclusive'> = {
+  'document.analyze': 'exclusive',
+  'maintenance.cleanup': 'standard',
+  'source.reverify': 'exclusive',
+  'source.reverify-scan': 'standard',
+};
+
 export interface JobQueueSettings {
   retryLimit: number;
   retryDelay: number;

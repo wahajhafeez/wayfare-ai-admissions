@@ -206,7 +206,7 @@ export function ProgramFields({
         <FormSelect label="Degree level" name="degreeLevel" defaultValue={program?.degreeLevel ?? 'master'}>
           {DEGREE_LEVELS.map((d) => (
             <option key={d} value={d}>
-              {cap(d)}
+              {d === 'phd' ? 'PhD' : cap(d)}
             </option>
           ))}
         </FormSelect>

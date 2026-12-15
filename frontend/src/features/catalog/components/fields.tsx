@@ -1,6 +1,6 @@
 'use client';
 
-import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
+import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { SelectField } from '@/components/ui/select-field';
 import { TextField } from '@/components/ui/text-field';
 import { useFieldError } from './action-form';
@@ -33,7 +33,7 @@ export function FormTextarea({
   ...rest
 }: Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'id' | 'name'> & { label: string; name: string; hint?: string }) {
   const error = useFieldError(name);
-  const id = `field-${name}`;
+  const id = `field-${name}-${useId()}`;
   return (
     <div className="flex flex-col gap-1.5">
       <label htmlFor={id} className="text-sm font-medium text-ink">

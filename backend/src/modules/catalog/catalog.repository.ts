@@ -503,7 +503,9 @@ export class CatalogRepository {
       .innerJoin(countries, eq(countries.id, universities.countryId))
       .where(
         and(
-          eq(programs.status, 'active'),
+          // Programs being re-checked stay visible (flagged), so they never vanish from a
+          // student's matches, shortlist or roadmap without a word.
+          inArray(programs.status, ['active', 'needs_reverification']),
           eq(programs.degreeLevel, filter.degreeLevel),
           inArray(countries.iso2, filter.countries),
         ),

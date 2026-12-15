@@ -36,18 +36,20 @@ export async function signInAction(_prev: AuthFormState, formData: FormData): Pr
   const parsed = signInRequestSchema.safeParse({ ...values, password: text(formData, 'password') });
   if (!parsed.success) return { values, fieldErrors: fieldErrorsFrom(parsed.error) };
 
+  let home = '/dashboard';
   try {
-    const { session } = await apiRequest('/auth/sign-in', authSessionResponseSchema, {
+    const { session, user } = await apiRequest('/auth/sign-in', authSessionResponseSchema, {
       method: 'POST',
       body: parsed.data,
       authenticated: false,
     });
     await setSessionCookie(session.token, session.expiresAt);
+    if (user.role === 'platform_admin') home = '/admin';
   } catch (error) {
     if (!(error instanceof ApiError)) console.error('[signInAction]', error);
     return { values, ...formStateFromError(error) };
   }
-  redirect('/dashboard');
+  redirect(home);
 }
 
 export async function signOutAction(): Promise<void> {

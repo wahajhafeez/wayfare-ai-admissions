@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import {
   ERROR_CODES,
@@ -29,6 +30,9 @@ import { AuditService } from '../audit/audit.service.js';
 import { ProfilesService } from '../profiles/profiles.service.js';
 import { toDocument, toExtraction } from './documents.mapper.js';
 import { DocumentsRepository } from './documents.repository.js';
+
+/** Longer than every retry of `document.analyze` can take (see JOB_QUEUE_SETTINGS). */
+const STUCK_PROCESSING_MS = 45 * 60 * 1000;
 
 /** A document may be (re)analysed from these states; `processing` means a run is already queued. */
 const ANALYZABLE_FROM: readonly DocumentStatus[] = [
@@ -100,11 +104,17 @@ export class DocumentAnalysisService {
       status: 'processing',
       analysisConsentedAt: new Date(),
     });
-    await this.queue.enqueue(
-      'document.analyze',
-      { documentId: doc.id },
-      { singletonKey: doc.id },
-    );
+    try {
+      await this.queue.enqueue(
+        'document.analyze',
+        { documentId: doc.id },
+        { singletonKey: doc.id },
+      );
+    } catch (error) {
+      // Nothing was queued: put the document back, or it would wait in "processing" forever.
+      await this.repo.update(doc.id, { status: doc.status });
+      throw error;
+    }
     await this.audit.record({
       action: 'document.analysis_requested',
       actorUserId: userId,
@@ -125,6 +135,18 @@ export class DocumentAnalysisService {
 
     try {
       const bytes = await this.storage.read(doc.storageKey);
+      // The file must still be the one that was verified at upload (no hash = never verified).
+      if (createHash('sha256').update(bytes).digest('hex') !== doc.sha256) {
+        await this.storage.delete(doc.storageKey);
+        await this.repo.update(doc.id, {
+          status: 'rejected',
+          rejectionReason: 'The stored file changed after it was checked',
+        });
+        await this.recordSystem('document.rejected', doc, {
+          reason: 'hash_mismatch',
+        });
+        return;
+      }
       const scan = await this.scanner.scan(bytes);
       if (!scan.clean) {
         await this.storage.delete(doc.storageKey);
@@ -207,6 +229,22 @@ export class DocumentAnalysisService {
           error instanceof LlmTransientError ? 'provider_unavailable' : 'error',
       });
     }
+  }
+
+  /**
+   * Maintenance job: a document still "processing" long after every retry would have finished
+   * lost its job (worker crash, expired job). Mark it failed so the student can try again.
+   */
+  async failStuckAnalyses(now = new Date()): Promise<number> {
+    const stuck = await this.repo.failStuckProcessing(
+      new Date(now.getTime() - STUCK_PROCESSING_MS),
+    );
+    for (const doc of stuck) {
+      await this.recordSystem('document.analysis_failed', doc, {
+        reason: 'job_lost',
+      });
+    }
+    return stuck.length;
   }
 
   async getExtraction(userId: string, id: string): Promise<ExtractionDto> {

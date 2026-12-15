@@ -16,6 +16,10 @@ import {
   OBJECT_STORAGE,
   type ObjectStorage,
 } from '../../storage/object-storage.js';
+import {
+  MALWARE_SCANNER,
+  type MalwareScanner,
+} from '../../storage/malware-scanner.js';
 import { sniffContentType } from '../../storage/sniff.js';
 import { AuditService } from '../audit/audit.service.js';
 import { ProfilesService } from '../profiles/profiles.service.js';
@@ -25,6 +29,8 @@ import { DocumentsRepository } from './documents.repository.js';
 const UPLOAD_URL_TTL_SECONDS = 10 * 60;
 const DOWNLOAD_URL_TTL_SECONDS = 5 * 60;
 const STALE_PENDING_MS = 60 * 60 * 1000;
+/** The verified copy lives next to the upload key; no upload link is ever signed for it. */
+const VERIFIED_SUFFIX = '.verified';
 
 const notFound = (what = 'Document') =>
   new AppException(
@@ -42,6 +48,7 @@ export class DocumentsService {
     private readonly profiles: ProfilesService,
     private readonly audit: AuditService,
     @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
+    @Inject(MALWARE_SCANNER) private readonly scanner: MalwareScanner,
   ) {}
 
   async createUpload(
@@ -109,7 +116,14 @@ export class DocumentsService {
 
   /**
    * Called after the browser's PUT. Verifies the stored object instead of trusting the client:
-   * it exists, has the declared size, and its magic bytes are an allowed type.
+   * it exists, has the declared size, its magic bytes are an allowed type and it passes the
+   * safety scan.
+   *
+   * The signed upload link stays valid for a few minutes after this call, so the object under
+   * the upload key could still be replaced. Everything is therefore checked on a server-side
+   * copy under a key no link was ever signed for, and only that copy is kept. The row is claimed
+   * first (its key moves to the copy's key in one UPDATE), so two calls can't verify at once and
+   * every clean-up path knows about the copy from the moment it can exist.
    */
   async completeUpload(
     userId: string,
@@ -122,8 +136,15 @@ export class DocumentsService {
         throw this.unsupported(doc.rejectionReason ?? 'This file was rejected');
       return toDocument(doc); // idempotent
     }
+    const stillChecking = new AppException(
+      HttpStatus.CONFLICT,
+      ERROR_CODES.UPLOAD_INCOMPLETE,
+      'This file is still being checked. Try again in a moment.',
+    );
+    if (doc.storageKey.endsWith(VERIFIED_SUFFIX)) throw stillChecking;
 
-    const size = await this.storage.size(doc.storageKey);
+    const uploadKey = doc.storageKey;
+    const size = await this.storage.size(uploadKey);
     if (size === null) {
       throw new AppException(
         HttpStatus.CONFLICT,
@@ -131,6 +152,7 @@ export class DocumentsService {
         "We haven't received the file yet",
       );
     }
+    // Checked before anything is read into memory.
     if (size !== doc.sizeBytes)
       return this.reject(
         doc,
@@ -139,15 +161,46 @@ export class DocumentsService {
         'The uploaded file does not match what was declared',
       );
 
-    const bytes = await this.storage.read(doc.storageKey);
-    const actualType = sniffContentType(bytes);
-    if (!actualType)
+    const finalKey = `${uploadKey}${VERIFIED_SUFFIX}`;
+    const claimed = await this.repo.claimForVerification(
+      doc.id,
+      uploadKey,
+      finalKey,
+    );
+    if (!claimed) throw stillChecking; // another request is verifying this upload
+
+    let bytes: Uint8Array;
+    let actualType: ReturnType<typeof sniffContentType>;
+    let clean: boolean;
+    try {
+      await this.storage.copy(uploadKey, finalKey);
+      bytes = await this.storage.read(finalKey);
+      actualType = sniffContentType(bytes);
+      // Scanned here, not only before AI reading: every stored file can be downloaded again.
+      clean = actualType !== null && (await this.scanner.scan(bytes)).clean;
+    } catch (error) {
+      // Storage or scanner trouble: drop the copy and release the claim so a retry can work.
+      await this.storage.delete(finalKey).catch(() => undefined);
+      await this.repo.update(doc.id, { storageKey: uploadKey });
+      throw error;
+    }
+
+    const reason =
+      bytes.byteLength !== doc.sizeBytes
+        ? 'The uploaded file does not match what was declared'
+        : !actualType
+          ? 'Only PDF, JPG and PNG files are accepted'
+          : !clean
+            ? 'This file failed the safety check'
+            : null;
+    if (reason || !actualType) {
       return this.reject(
-        doc,
+        claimed,
         userId,
         meta,
-        'Only PDF, JPG and PNG files are accepted',
+        reason ?? 'Only PDF, JPG and PNG files are accepted',
       );
+    }
 
     const updated = await this.repo.update(doc.id, {
       status: 'uploaded',
@@ -155,16 +208,39 @@ export class DocumentsService {
       sha256: createHash('sha256').update(bytes).digest('hex'),
       uploadedAt: new Date(),
     });
+    // Only the verified copy is kept.
+    await this.storage.delete(uploadKey).catch((error: unknown) => {
+      this.logger.warn(
+        { documentId: doc.id, error: String(error) },
+        'Could not delete the upload key after verification',
+      );
+    });
     await this.audit.record({
       action: 'document.uploaded',
       actorUserId: userId,
       entityType: 'document',
       entityId: doc.id,
-      metadata: { type: doc.type, sizeBytes: size, contentType: actualType },
+      metadata: {
+        type: doc.type,
+        sizeBytes: bytes.byteLength,
+        contentType: actualType,
+      },
       ip: meta.ip,
       requestId: meta.requestId,
     });
     return toDocument(updated);
+  }
+
+  /**
+   * Removes everything stored for a document: its current key and the other key of the pair
+   * (upload key / verified copy), so no clean-up path can leave a copy of a passport behind.
+   */
+  private async deleteObjects(doc: Pick<DocumentRow, 'storageKey'>) {
+    const base = doc.storageKey.endsWith(VERIFIED_SUFFIX)
+      ? doc.storageKey.slice(0, -VERIFIED_SUFFIX.length)
+      : doc.storageKey;
+    await this.storage.delete(base);
+    await this.storage.delete(`${base}${VERIFIED_SUFFIX}`);
   }
 
   async list(userId: string): Promise<DocumentDto[]> {
@@ -205,7 +281,7 @@ export class DocumentsService {
   /** Removes the stored file now; keeps the row (soft-deleted) for the audit trail. */
   async delete(userId: string, id: string, meta: RequestMeta): Promise<void> {
     const doc = await this.findOwnedOrThrow(userId, id);
-    await this.storage.delete(doc.storageKey);
+    await this.deleteObjects(doc);
     await this.repo.update(doc.id, { deletedAt: new Date() });
     await this.audit.record({
       action: 'document.deleted',
@@ -234,7 +310,7 @@ export class DocumentsService {
     meta: RequestMeta,
     reason: string,
   ): Promise<never> {
-    await this.storage.delete(doc.storageKey);
+    await this.deleteObjects(doc);
     await this.repo.update(doc.id, {
       status: 'rejected',
       rejectionReason: reason,
@@ -271,7 +347,7 @@ export class DocumentsService {
     let removed = 0;
     for (const doc of stale) {
       try {
-        await this.storage.delete(doc.storageKey);
+        await this.deleteObjects(doc);
         await this.repo.update(doc.id, { deletedAt: now });
         removed += 1;
       } catch (error) {
@@ -292,7 +368,7 @@ export class DocumentsService {
     );
     for (const doc of stale) {
       try {
-        await this.storage.delete(doc.storageKey);
+        await this.deleteObjects(doc);
         await this.repo.update(doc.id, { deletedAt: new Date() });
       } catch (error) {
         this.logger.warn(

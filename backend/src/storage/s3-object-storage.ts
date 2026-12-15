@@ -1,4 +1,5 @@
 import {
+  CopyObjectCommand,
   DeleteObjectCommand,
   GetObjectCommand,
   HeadObjectCommand,
@@ -21,6 +22,9 @@ export class S3ObjectStorage implements ObjectStorage {
       region: env.S3_REGION,
       // Without this, newer SDKs add a CRC32 checksum of the (empty) body to presigned PUT URLs,
       // and S3 rejects every browser upload with a checksum mismatch.
+      // A stalled storage call must not hold a request or a worker forever (security rule 4.13).
+      requestHandler: { connectionTimeout: 5_000, requestTimeout: 30_000 },
+      maxAttempts: 3,
       requestChecksumCalculation: 'WHEN_REQUIRED',
       responseChecksumValidation: 'WHEN_REQUIRED',
       ...(env.S3_ENDPOINT
@@ -105,6 +109,17 @@ export class S3ObjectStorage implements ObjectStorage {
     );
     if (!res.Body) throw new Error(`Empty body for ${key}`);
     return res.Body.transformToByteArray();
+  }
+
+  async copy(fromKey: string, toKey: string): Promise<void> {
+    await this.client.send(
+      new CopyObjectCommand({
+        Bucket: this.bucket,
+        // CopySource is a URL path: bucket/key, key URL-encoded segment by segment.
+        CopySource: `${this.bucket}/${fromKey.split('/').map(encodeURIComponent).join('/')}`,
+        Key: toKey,
+      }),
+    );
   }
 
   async delete(key: string): Promise<void> {

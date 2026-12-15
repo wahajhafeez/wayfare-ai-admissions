@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import type { ReactNode, SelectHTMLAttributes } from 'react';
 
 type Props = Omit<SelectHTMLAttributes<HTMLSelectElement>, 'id' | 'name'> & {
@@ -9,7 +10,8 @@ type Props = Omit<SelectHTMLAttributes<HTMLSelectElement>, 'id' | 'name'> & {
 };
 
 export function SelectField({ label, name, error, hint, children, className = '', ...select }: Props) {
-  const id = `field-${name}`;
+  // Unique per rendered field: two forms on one page can both have a field called "name".
+  const id = `field-${name}-${useId()}`;
   const describedBy = [hint && !error && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ');
   return (
     <div className="flex flex-col gap-1.5">

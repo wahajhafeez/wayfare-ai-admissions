@@ -34,7 +34,11 @@ export class JobHandlers {
       'maintenance.cleanup': async () => {
         const sessions = await auth.purgeExpiredSessions();
         const uploads = await documents.discardAbandonedUploads();
-        this.logger.log({ sessions, uploads }, 'Maintenance cleanup done');
+        const stuck = await analysis.failStuckAnalyses();
+        this.logger.log(
+          { sessions, uploads, stuck },
+          'Maintenance cleanup done',
+        );
       },
       // Composed here so the verification and catalog modules don't depend on each other's jobs.
       'source.reverify': async (payload, context) => {

@@ -116,8 +116,6 @@ export class AttestationService {
     input: AttestationRuleInput,
     actor: Actor,
   ): Promise<AttestationRule> {
-    if (!(await this.repo.findStep(input.stepId)))
-      throw fieldError('stepId', 'That step doesn’t exist');
     const deps = [...new Set(input.dependsOnStepIds)];
     if (deps.includes(input.stepId))
       throw fieldError('dependsOnStepIds', 'A step can’t depend on itself');
@@ -131,19 +129,47 @@ export class AttestationService {
       activeFrom: input.activeFrom ?? null,
       activeTo: input.activeTo ?? null,
     };
-    const row = id
-      ? await this.repo.updateRule(id, values)
-      : await this.repo.insertRule(values);
-    if (!row) throw notFound('Rule');
-    await this.audit.record({
-      action: id ? 'attestation_rule.updated' : 'attestation_rule.created',
-      actorUserId: actor.userId,
-      entityType: 'attestation_rule',
-      entityId: row.id,
-      metadata: { stepId: row.stepId },
-      ip: actor.meta.ip,
-      requestId: actor.meta.requestId,
+    const step = await this.repo.findStep(input.stepId);
+    if (!step) throw fieldError('stepId', 'That step doesn’t exist');
+    // A rule decides which students see a sourced step, so a change to it is part of that step's
+    // verification history (product rule 2) and is written with it in one transaction.
+    const row = await this.repo.transaction(async (tx) => {
+      const before = id ? await this.repo.findRule(id, tx) : undefined;
+      if (id && !before) return undefined;
+      const saved = id
+        ? await this.repo.updateRule(id, values, tx)
+        : await this.repo.insertRule(values, tx);
+      if (!saved) return undefined;
+      await this.logs.record(
+        {
+          sourceId: step.sourceId,
+          entityType: 'attestation_step',
+          entityId: step.id,
+          action: 'updated',
+          previousValue: before ? { rule: before } : undefined,
+          newValue: { rule: saved },
+          actor: { type: 'user', userId: actor.userId },
+          note: id
+            ? 'The rule for who this step applies to was changed.'
+            : 'A rule for who this step applies to was added.',
+        },
+        tx,
+      );
+      await this.audit.record(
+        {
+          action: id ? 'attestation_rule.updated' : 'attestation_rule.created',
+          actorUserId: actor.userId,
+          entityType: 'attestation_rule',
+          entityId: saved.id,
+          metadata: { stepId: saved.stepId },
+          ip: actor.meta.ip,
+          requestId: actor.meta.requestId,
+        },
+        tx,
+      );
+      return saved;
     });
+    if (!row) throw notFound('Rule');
     return toRule(row);
   }
 }

@@ -28,10 +28,18 @@ export class SourceCheckService {
     @Inject(PAGE_FETCHER) private readonly fetcher: PageFetcher,
   ) {}
 
-  /** Active sources due within the look-ahead window, for the scanner to enqueue. */
+  /**
+   * Active sources for the scanner to enqueue: those due within the look-ahead window, and those
+   * that still have no baseline. The baseline must be taken right after an admin verified the page
+   * (see SourcesService.requestBaseline); the scan is the safety net when that enqueue was lost.
+   */
   async dueSourceIds(now = new Date(), limit = 200): Promise<string[]> {
     const until = new Date(now.getTime() + REVERIFY_LOOKAHEAD_DAYS * DAY_MS);
-    return (await this.repo.listActiveDueBefore(until, limit)).map((s) => s.id);
+    const [due, noBaseline] = await Promise.all([
+      this.repo.listActiveDueBefore(until, limit),
+      this.repo.listActiveWithoutBaseline(limit),
+    ]);
+    return [...new Set([...noBaseline, ...due].map((s) => s.id))];
   }
 
   async recheck(
@@ -40,6 +48,9 @@ export class SourceCheckService {
     now = new Date(),
   ): Promise<CheckOutcome> {
     const source = await this.repo.findById(sourceId);
+    // A retry after the change was recorded but before the programs were flagged (the job's second
+    // step): report the change again so that step runs. Flagging programs is idempotent.
+    if (source?.status === 'change_detected') return { changed: true };
     // Only active sources are checked; flagged ones wait for an admin.
     if (!source || source.status !== 'active') return { changed: false };
 
@@ -74,7 +85,7 @@ export class SourceCheckService {
             action: 'baseline_recorded',
             newValue: { contentHash: result.contentHash },
             actor: job,
-            note: 'First automatic check: page content recorded for later comparison.',
+            note: 'Page content recorded for later comparison.',
           },
           tx,
         );
