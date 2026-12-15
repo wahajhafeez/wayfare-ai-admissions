@@ -1,5 +1,10 @@
 # Wayfare — Remaining work (short, prioritized)
 
+**How work is done (Wahaj, 2026-12-15):** every piece of work is its own branch (`fix/…`, `feat/…`, `chore/…`).
+A security-focused review agent reviews the branch diff; its "fix first" items are fixed on the branch, then the
+branch is merged into **`stage`**. Nothing is pushed to a remote unless Wahaj asks. `main` is the state as handed
+over; `stage` is the reviewed line.
+
 Full detail with research notes and links: **`docs/PHASE_2_BACKLOG.md`**. Tick items there as they close
 and update `docs/IMPLEMENTATION_PROGRESS.md`.
 
@@ -52,11 +57,25 @@ Found in the click-through (2026-12-14):
 - [x] `pnpm run admin:create` deletes `backend/dist` under a running `dev:api` (see GOTCHAS). Build it to its
   own folder. (fixed 2026-12-15) It builds into `backend/dist-scripts`.
 
+Follow-ups from the security review of 2026-12-15 (all Low; next branch `fix/upload-claim-recovery`):
+- [ ] An upload whose verification crashed between claim and finish answers "still being checked" until the
+  60-minute sweep. Allow a re-claim when the row's `updatedAt` is older than about 2 minutes.
+  `backend/src/modules/documents/documents.service.ts` (`completeUpload`).
+- [ ] The stale-upload sweeps filter on `createdAt`, so a verification that starts more than 60 minutes after
+  the upload was created can be swept mid-check. Filter on `updatedAt` or skip keys ending in `.verified`.
+- [ ] `runAnalysis` reject branches delete only `storageKey`; reuse `deleteObjects` so a stray upload key goes too.
+- [ ] The DNS pre-check in the page fetcher is outside the 60 s deadline; check `deadline.aborted` before each hop.
+- [ ] `NODE_ENV=test` or `development` in a deployment still enables the dev providers. Accept `test` only under
+  the test runner, log a startup warning naming each active dev provider, and pin `NODE_ENV=production` in the
+  deploy manifest (D5).
+- [ ] Two worker replicas could race when a queue's policy changes; a request refused by the `exclusive` policy
+  waits for the 45-minute sweep. Bucket lifecycle rule for upload keys without `.verified` (D10).
+
 Security:
-- [ ] **(S) Production gates depend on `NODE_ENV`, which defaults to `development`.** With it unset the test
+- [x] **(S) Production gates depend on `NODE_ENV`, which defaults to `development`.** With it unset the test
   payment provider, the no-op malware scanner and the fake LLM are all active, so any student can grant
   themselves the paid plan. Make `NODE_ENV` required and choose providers by factory.
-  `backend/src/config/env.ts`, `modules/billing/billing.module.ts`, `storage/storage.module.ts`.
+  `backend/src/config/env.ts`, `modules/billing/billing.module.ts`, `storage/storage.module.ts`. (fixed 2026-12-15, branch `fix/production-gates`) `NODE_ENV` is required with no default; each dev-only provider is built by a factory that refuses production.
 - [ ] **(S) No account lockout; the per-IP throttle does not work behind the BFF.** With `TRUST_PROXY_HOPS=0`
   every user shares one bucket; with `1` the forwarded IP is client-controlled. Add a per-email failure
   counter. `backend/src/modules/auth/`, `frontend/src/lib/api/client.ts`.
@@ -68,7 +87,7 @@ Security:
 - [x] **SSRF in source re-verification.** Redirects are followed without re-checking https or private
   addresses, and the size cap is skipped for chunked bodies. `modules/verification/page-fetcher.ts`. (fixed 2026-12-15) Every redirect hop is re-checked (https, public address) and the body is read as a stream with the cap. DNS rebinding between check and connect is not closed: add network egress rules at deploy (D5).
 - [x] **No timeouts** on S3, Postgres, the frontend API `fetch` or the upload XHR (security rule 4.13). (fixed 2026-12-15)
-- [ ] **(S) Server actions do not check the role themselves**; they rely on the API. Call `requireRole` first.
+- [x] **(S) Server actions do not check the role themselves**; they rely on the API. Call `requireRole` first. (fixed 2026-12-15, branch `fix/production-gates`)
 - [x] No security headers (CSP, HSTS, frame-ancestors) in `frontend/next.config.ts` or the API. (fixed 2026-12-15) except a `script-src` CSP for the web app (needs nonces; do it with D5).
 - [ ] **(S) Sign-up reveals registered emails** (`409 EMAIL_TAKEN`); fix together with D6 email.
 - [x] Sign-out did not clear the `__Host-` cookie in production (fixed 2026-12-13, with a test).
