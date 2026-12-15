@@ -17,6 +17,28 @@ export function configureApp(
   );
   app.disable('x-powered-by');
   app.use(requestIdMiddleware);
+  // Every response is JSON for the web server, often personal data: never cached, never sniffed,
+  // never framed. HSTS only matters behind TLS and is ignored on plain http.
+  app.use(
+    (
+      _req: unknown,
+      res: { setHeader(name: string, value: string): void },
+      next: () => void,
+    ) => {
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader(
+        'Content-Security-Policy',
+        "default-src 'none'; frame-ancestors 'none'",
+      );
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      res.setHeader(
+        'Strict-Transport-Security',
+        'max-age=31536000; includeSubDomains',
+      );
+      next();
+    },
+  );
   app.enableShutdownHooks();
   return app;
 }

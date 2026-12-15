@@ -132,12 +132,28 @@ export class DocumentsRepository {
       .limit(limit);
   }
 
+  /** Marks documents left in `processing` since before `olderThan` as failed; returns them. */
+  failStuckProcessing(olderThan: Date): Promise<DocumentRow[]> {
+    return this.db
+      .update(documents)
+      .set({ status: 'failed', updatedAt: new Date() })
+      .where(
+        and(
+          eq(documents.status, 'processing'),
+          isNull(documents.deletedAt),
+          lt(documents.updatedAt, olderThan),
+        ),
+      )
+      .returning();
+  }
+
   async update(
     id: string,
     values: Partial<
       Pick<
         DocumentRow,
         | 'status'
+        | 'storageKey'
         | 'sha256'
         | 'uploadedAt'
         | 'contentType'

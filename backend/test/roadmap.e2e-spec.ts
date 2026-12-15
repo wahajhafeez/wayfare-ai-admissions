@@ -5,7 +5,11 @@ import {
 } from '@wayfare/shared';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
-import { auditLogs, entitlements } from '../src/database/schema/index.js';
+import {
+  auditLogs,
+  entitlements,
+  verificationLogs,
+} from '../src/database/schema/index.js';
 import { seedProgram, setUpStudent, signUpAdmin } from './factories/catalog.js';
 import { createTestApp, type TestApp } from './helpers/test-app.js';
 
@@ -128,6 +132,18 @@ describe('Assessment payment, roadmap and tasks (e2e)', () => {
         dependsOnStepIds: [],
       })
       .expect(201);
+    // Who a step applies to is part of that step's verification history (product rule 2).
+    const stepLogs = await t.db
+      .select()
+      .from(verificationLogs)
+      .where(eq(verificationLogs.entityId, step.body.id));
+    expect(stepLogs.map((l) => l.action).sort()).toEqual([
+      'created',
+      'updated',
+    ]);
+    expect(stepLogs.find((l) => l.action === 'updated')?.note).toMatch(
+      /rule for who this step applies to was added/,
+    );
 
     const student = await setUpStudent(t.app, { countries: ['DE'] });
     await http()

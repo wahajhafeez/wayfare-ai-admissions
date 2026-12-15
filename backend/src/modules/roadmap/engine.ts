@@ -1,12 +1,14 @@
-import type {
-  AttestationConditions,
-  AttestationRule,
-  AttestationStep,
-  ChecklistStep,
-  PortalType,
-  ProgramDetail,
-  SourceRef,
-  TaskKind,
+import {
+  PROGRAM_RECHECK_NOTICE,
+  SEVERAL_DEADLINES_NOTICE,
+  type AttestationConditions,
+  type AttestationRule,
+  type AttestationStep,
+  type ChecklistStep,
+  type PortalType,
+  type ProgramDetail,
+  type SourceRef,
+  type TaskKind,
 } from '@wayfare/shared';
 import { intakeDeadlines, type StudentFacts } from '../matching/matcher.js';
 
@@ -158,9 +160,22 @@ const TEST_NAMES = {
 } as const;
 
 /**
+ * Planning buffers. These are Wayfare's own suggestions, not facts from any source, and every task
+ * text that uses one says so (product rule 2: nothing invented is shown as a verified fact).
+ */
+const ENGLISH_TEST_BUFFER_DAYS = 70;
+const DOCUMENTS_BUFFER_DAYS = 21;
+
+type Draft = Omit<PlannedTask, 'weekIndex' | 'atRisk' | 'sourceId'> & {
+  /** For a task without a date: the day it is placed on in the week view. */
+  placeOn?: string;
+};
+
+/**
  * Week-by-week plan from the checklist and the shortlisted programs' deadlines. Attestation steps
- * run in order from today using each step's longest estimate; applications work back from each
- * program's deadline. Anything that can't finish in time is flagged `atRisk`, never hidden.
+ * run in order from today using each step's longest estimate; a step with no estimate on file
+ * gets no date at all (never a made-up one). Applications work back from each program's deadline.
+ * Anything that can't finish in time is flagged `atRisk`, never hidden.
  */
 export function generatePlan(
   facts: StudentFacts,
@@ -169,36 +184,41 @@ export function generatePlan(
   today: string,
 ): { tasks: PlannedTask[]; anchorDeadline: string | null } {
   const deadlines = programs
-    .map((p) => ({
-      program: p,
-      deadline: intakeDeadlines(p.deadlines, facts.profile, today).next,
-    }))
+    .map((p) => {
+      const { next, others } = intakeDeadlines(
+        p.deadlines,
+        facts.profile,
+        today,
+      );
+      return { program: p, deadline: next, others };
+    })
     .sort((a, b) =>
       (a.deadline?.dueOn ?? '9999').localeCompare(b.deadline?.dueOn ?? '9999'),
     );
   const anchor = deadlines.find((d) => d.deadline)?.deadline?.dueOn ?? null;
-  const drafts: Omit<PlannedTask, 'weekIndex' | 'atRisk' | 'sourceId'>[] = [];
+  const drafts: Draft[] = [];
 
   const hasTest = facts.testScores.some((s) => s.status === 'taken');
   if (!hasTest) {
-    const accepted = [
-      ...new Set(
-        programs.flatMap((p) =>
-          p.languageRequirements.map((r) => TEST_NAMES[r.test]),
-        ),
-      ),
-    ];
+    const langReqs = programs.flatMap((p) => p.languageRequirements);
+    const accepted = [...new Set(langReqs.map((r) => TEST_NAMES[r.test]))];
+    const sourceIds = new Set(langReqs.map((r) => r.source.id));
     drafts.push({
       key: 'english-test',
       kind: 'english_test',
       title: 'Take an English test your programs accept',
-      why: accepted.length
-        ? `Your programs list ${accepted.join(', ')}. Results take a few weeks, and some programs reject late scores.`
-        : 'Every English-taught program asks for proof of English. Check which tests your programs accept.',
-      dueOn: anchor ? addDays(anchor, -70) : addDays(today, 56),
+      why:
+        (accepted.length
+          ? `Your programs list ${accepted.join(', ')}.`
+          : 'Wayfare has no verified English requirement for your programs yet. Check which tests each program accepts on its page.') +
+        (anchor
+          ? ` Suggested date: ${ENGLISH_TEST_BUFFER_DAYS / 7} weeks before your earliest deadline. That gap is Wayfare's planning buffer, not a rule from a university; check how long your test takes to report results.`
+          : ' No verified deadline yet, so this has no date.'),
+      dueOn: anchor ? addDays(anchor, -ENGLISH_TEST_BUFFER_DAYS) : null,
+      placeOn: today,
       programId: null,
-      source:
-        programs.flatMap((p) => p.languageRequirements)[0]?.source ?? null,
+      // Only cite a page when the whole sentence comes from that one page.
+      source: sourceIds.size === 1 ? (langReqs[0]?.source ?? null) : null,
       dependsOnKeys: [],
     });
   }
@@ -206,16 +226,16 @@ export function generatePlan(
   let cursor = today;
   const stepKey = (id: string) => `attestation:${id}`;
   for (const step of checklist) {
-    cursor = addDays(
-      cursor,
-      step.processingDaysMax ?? step.processingDaysMin ?? 14,
-    );
+    const estimate = step.processingDaysMax ?? step.processingDaysMin;
+    if (estimate != null) cursor = addDays(cursor, estimate);
     drafts.push({
       key: stepKey(step.id),
       kind: 'attestation',
       title: step.title,
       why: step.why,
-      dueOn: cursor,
+      // No processing time on file → no date. The step keeps its place in the order.
+      dueOn: estimate != null ? cursor : null,
+      placeOn: cursor,
       programId: null,
       source: step.source,
       dependsOnKeys: step.dependsOnStepIds.map(stepKey),
@@ -223,14 +243,22 @@ export function generatePlan(
   }
   const attestationKeys = checklist.map((s) => stepKey(s.id));
 
-  for (const { program, deadline } of deadlines) {
+  for (const { program, deadline, others } of deadlines) {
+    const recheck =
+      program.status === 'needs_reverification'
+        ? `${PROGRAM_RECHECK_NOTICE} `
+        : '';
     const docsKey = `documents:${program.id}`;
     drafts.push({
       key: docsKey,
       kind: 'documents',
       title: `Prepare documents for ${program.name}`,
-      why: `Transcripts, degree, CV, motivation letter and references as ${program.university.name}'s page lists them.`,
-      dueOn: deadline ? addDays(deadline.dueOn, -21) : null,
+      why:
+        `${recheck}Gather what ${program.university.name}'s program page asks applicants to upload. Wayfare has no verified document list for this program; use the linked page.` +
+        (deadline
+          ? ` Suggested date: ${DOCUMENTS_BUFFER_DAYS / 7} weeks before the deadline (Wayfare's planning buffer).`
+          : ''),
+      dueOn: deadline ? addDays(deadline.dueOn, -DOCUMENTS_BUFFER_DAYS) : null,
       programId: program.id,
       source: program.source,
       dependsOnKeys: attestationKeys,
@@ -239,9 +267,12 @@ export function generatePlan(
       key: `apply:${program.id}`,
       kind: 'application',
       title: `Submit your application: ${program.name}${program.portal ? ` (via ${program.portal.name})` : ''}`,
-      why: deadline
-        ? `The deadline is ${deadline.dueOn} (${deadline.timezone})${deadline.appliesTo ? ` for ${deadline.appliesTo}` : ''}. Submit early; portals get slow near deadlines.`
-        : 'No verified deadline yet — check the program page and add a reminder.',
+      why:
+        recheck +
+        (deadline
+          ? `The deadline is ${deadline.dueOn} (${deadline.timezone})${deadline.appliesTo ? ` for ${deadline.appliesTo}` : ''}.` +
+            (others.length > 0 ? ` ${SEVERAL_DEADLINES_NOTICE}` : '')
+          : 'No verified deadline yet — check the program page and add a reminder.'),
       dueOn: deadline?.dueOn ?? null,
       programId: program.id,
       source: deadline?.source ?? program.source,
@@ -254,16 +285,20 @@ export function generatePlan(
     1,
     ...dated.map((d) => Math.ceil(daysBetween(today, d.dueOn ?? today) / 7)),
   );
-  const tasks = drafts.map((d) => {
+  const weekOf = (day: string) =>
+    Math.max(1, Math.ceil(daysBetween(today, day) / 7));
+  const tasks = drafts.map(({ placeOn, ...d }) => {
     const weekIndex = d.dueOn
-      ? Math.max(1, Math.ceil(daysBetween(today, d.dueOn) / 7))
-      : lastWeek + 1;
+      ? weekOf(d.dueOn)
+      : placeOn
+        ? weekOf(placeOn)
+        : lastWeek + 1;
     const atRisk =
       d.dueOn !== null &&
       (d.dueOn < today ||
         (d.kind === 'attestation' &&
           anchor !== null &&
-          d.dueOn > addDays(anchor, -21)));
+          d.dueOn > addDays(anchor, -DOCUMENTS_BUFFER_DAYS)));
     return { ...d, sourceId: d.source?.id ?? null, weekIndex, atRisk };
   });
   return {

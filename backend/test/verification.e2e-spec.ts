@@ -303,7 +303,16 @@ describe('Verification (e2e)', () => {
     const { program, deadlineId } = await programWithDeadline(src);
     const checks = t.app.get(SourceCheckService);
 
-    // The scanner picks up sources due within the look-ahead window.
+    // Saving a source queues its baseline check straight away, so the baseline is the page the
+    // admin just read (not whatever the page says days later).
+    expect(t.queue.take('source.reverify')).toEqual([
+      expect.objectContaining({
+        payload: { sourceId: src.id },
+        singletonKey: `source.reverify:${src.id}`,
+      }),
+    ]);
+
+    // The scanner picks up sources due within the look-ahead window (and any without a baseline).
     await handlers().run('source.reverify-scan', {}, FIRST_TRY);
     expect(t.queue.take('source.reverify')).toEqual([
       expect.objectContaining({
@@ -351,7 +360,9 @@ describe('Verification (e2e)', () => {
       ).body,
     );
     expect(queue.changed.map((s) => s.id)).toEqual([src.id]);
-    expect(await checks.recheck(src.id, FIRST_TRY)).toEqual({ changed: false }); // flagged sources wait for an admin
+    // A flagged source waits for an admin: no new fetch. A retried job still reports the change,
+    // so its second step (flagging the programs, idempotent) can't be lost.
+    expect(await checks.recheck(src.id, FIRST_TRY)).toEqual({ changed: true });
 
     // An admin re-checks by hand: active again, fresh baseline next time.
     await http()

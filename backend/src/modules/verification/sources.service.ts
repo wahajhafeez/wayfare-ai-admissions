@@ -1,4 +1,4 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import {
   ERROR_CODES,
   type Source,
@@ -11,6 +11,7 @@ import {
 import { AppException } from '../../common/http/app.exception.js';
 import type { RequestMeta } from '../../common/http/request-meta.js';
 import { isUniqueViolation } from '../../database/pg-errors.js';
+import { JOB_QUEUE, type JobQueue } from '../../jobs/job-queue.js';
 import { AuditService } from '../audit/audit.service.js';
 import { toSource, toSourceRef, toSourceValues } from './sources.mapper.js';
 import { SourcesRepository, type Tx } from './sources.repository.js';
@@ -40,7 +41,31 @@ export class SourcesService {
     private readonly repo: SourcesRepository,
     private readonly audit: AuditService,
     private readonly logs: VerificationLogsService,
+    @Inject(JOB_QUEUE) private readonly queue: JobQueue,
   ) {}
+
+  private readonly logger = new Logger(SourcesService.name);
+
+  /**
+   * Records the page's content right after an admin read it. Change detection compares later
+   * fetches with this baseline, so it has to be taken now: taken days later, a page that changed
+   * in between would become the baseline and the change would never be noticed. If the enqueue
+   * fails, the 6-hourly scan picks the source up (it has no content hash).
+   */
+  private async requestBaseline(sourceId: string): Promise<void> {
+    try {
+      await this.queue.enqueue(
+        'source.reverify',
+        { sourceId },
+        { singletonKey: `source.reverify:${sourceId}` },
+      );
+    } catch (error) {
+      this.logger.warn(
+        { sourceId, error: String(error) },
+        'Could not queue the baseline check; the next scan will',
+      );
+    }
+  }
 
   async list(query: {
     cursor?: string | undefined;
@@ -91,6 +116,7 @@ export class SourcesService {
         return created;
       })
       .catch(rethrowDuplicate);
+    if (row.status === 'active') await this.requestBaseline(row.id);
     return toSource(row, new Date());
   }
 
@@ -136,13 +162,15 @@ export class SourcesService {
       })
       .catch(rethrowDuplicate);
     if (!row) throw notFound();
+    if (row.status === 'active' && !row.contentHash)
+      await this.requestBaseline(row.id);
     return toSource(row, new Date());
   }
 
   /**
    * An admin re-checked the page by hand and it still supports every fact citing it. Resets the
-   * status to active, clears failures and the content hash (the next automatic check records a
-   * fresh baseline), and moves the re-verification date.
+   * status to active, clears failures and the content hash (a baseline check is queued straight
+   * away), and moves the re-verification date.
    */
   async verify(
     id: string,
@@ -198,6 +226,7 @@ export class SourcesService {
       return updated;
     });
     if (!row) throw notFound();
+    await this.requestBaseline(row.id);
     return toSource(row, new Date());
   }
 

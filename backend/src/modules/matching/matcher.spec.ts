@@ -237,7 +237,76 @@ describe('matcher', () => {
     ).toBe('2027-01-15');
     expect(intakeDeadlines([d('2027-01-15')], profile, '2027-02-01')).toEqual({
       next: null,
+      others: [],
       allPassed: true,
     });
+    // Several deadlines for one intake (per applicant group): the earliest is planned for, the
+    // rest are reported so the UI can say "check which applies" — never one picked silently.
+    const several = intakeDeadlines(
+      [d('2027-04-01'), d('2027-01-15')],
+      profile,
+      '2026-12-01',
+    );
+    expect(several.next?.dueOn).toBe('2027-01-15');
+    expect(several.others.map((x) => x.dueOn)).toEqual(['2027-04-01']);
+  });
+
+  it('matches subjects on whole words only, one way', () => {
+    const subject = (accepted: string[], field: string) =>
+      checkRule(
+        { type: 'subject', acceptedFields: accepted },
+        bachelor({ fieldOfStudy: field }),
+      ).verdict;
+    expect(subject(['Computer Science'], 'BS Computer Science')).toBe('meets');
+    expect(subject(['computer science'], 'Computer-Science (Hons)')).toBe(
+      'meets',
+    );
+    // "Art" is not "Artificial Intelligence"; a broader field is not the listed subject.
+    expect(subject(['Art'], 'Artificial Intelligence')).toBe('uncertain');
+    expect(subject(['Artificial Intelligence'], 'Art')).toBe('uncertain');
+    expect(subject(['Computer Science'], 'Computer')).toBe('uncertain');
+    expect(subject(['Science'], 'Computer Sciences')).toBe('uncertain');
+  });
+
+  it('does not treat two minimums for the same test as alternatives', () => {
+    const reqs = [
+      langReq({ minOverall: 6.5, minSubscores: null }),
+      langReq({ minOverall: 7, minSubscores: null }),
+    ];
+    expect(checkEnglish(reqs, [ielts(7.5)])?.verdict).toBe('meets');
+    const partial = checkEnglish(reqs, [ielts(6.5)]);
+    expect(partial?.verdict).toBe('uncertain');
+    expect(partial?.reason).toMatch(/more than one IELTS Academic minimum/);
+    expect(checkEnglish(reqs, [ielts(6)])?.verdict).toBe('does_not_meet');
+    // The same minimum entered twice is not a disagreement.
+    expect(
+      checkEnglish(
+        [langReq({ minSubscores: null }), langReq({ minSubscores: null })],
+        [ielts(6.5)],
+      )?.verdict,
+    ).toBe('meets');
+  });
+
+  it('confirms nothing for a program whose source changed', () => {
+    const program = {
+      status: 'needs_reverification',
+      requirements: [],
+      languageRequirements: [langReq({ minSubscores: null })],
+    } as unknown as ProgramDetail;
+    const facts: StudentFacts = {
+      profile: {
+        nationality: 'PK',
+        targetDegreeLevel: 'master',
+        destinationCountries: ['NL'],
+        targetIntakeYear: 2027,
+        targetIntakeSeason: 'autumn',
+      },
+      educationRecords: [bachelor()],
+      testScores: [ielts(8)],
+    };
+    const items = evaluateProgram(facts, program);
+    expect(items.map((i) => i.verdict)).toEqual(['uncertain']);
+    expect(items[0]?.reason).toMatch(/re-checking its facts/);
+    expect(bucketFor(items)).toBe('potentially_compatible');
   });
 });

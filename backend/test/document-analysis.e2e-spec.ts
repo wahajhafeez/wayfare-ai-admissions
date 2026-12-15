@@ -94,6 +94,30 @@ describe('Document analysis (e2e)', () => {
     expect(t.queue.jobs).toHaveLength(0);
   });
 
+  it('never leaves a document waiting in "processing"', async () => {
+    const { auth } = await signUpStudent(t.app);
+    const id = await uploaded(auth);
+
+    // The queue is down: nothing was queued, so the document goes back to where it was.
+    const enqueue = t.queue.enqueue.bind(t.queue);
+    t.queue.enqueue = async () => {
+      throw new Error('queue down');
+    };
+    await analyze(auth, id).expect(500);
+    expect(await status(auth, id)).toBe('uploaded');
+    t.queue.enqueue = enqueue;
+
+    // The job was queued but lost (worker crash): the maintenance sweep fails it after 45 minutes.
+    await analyze(auth, id).expect(202);
+    t.queue.take('document.analyze');
+    expect(await service().failStuckAnalyses()).toBe(0); // not old enough yet
+    expect(
+      await service().failStuckAnalyses(new Date(Date.now() + 46 * 60_000)),
+    ).toBe(1);
+    expect(await status(auth, id)).toBe('failed');
+    await analyze(auth, id).expect(202); // and the student can try again
+  });
+
   it('queues one job, then stores a reading the student can see', async () => {
     const { auth } = await signUpStudent(t.app);
     const id = await uploaded(auth);

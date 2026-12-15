@@ -16,6 +16,10 @@ import {
   OBJECT_STORAGE,
   type ObjectStorage,
 } from '../../storage/object-storage.js';
+import {
+  MALWARE_SCANNER,
+  type MalwareScanner,
+} from '../../storage/malware-scanner.js';
 import { sniffContentType } from '../../storage/sniff.js';
 import { AuditService } from '../audit/audit.service.js';
 import { ProfilesService } from '../profiles/profiles.service.js';
@@ -42,6 +46,7 @@ export class DocumentsService {
     private readonly profiles: ProfilesService,
     private readonly audit: AuditService,
     @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
+    @Inject(MALWARE_SCANNER) private readonly scanner: MalwareScanner,
   ) {}
 
   async createUpload(
@@ -109,7 +114,12 @@ export class DocumentsService {
 
   /**
    * Called after the browser's PUT. Verifies the stored object instead of trusting the client:
-   * it exists, has the declared size, and its magic bytes are an allowed type.
+   * it exists, has the declared size, its magic bytes are an allowed type and it passes the
+   * safety scan.
+   *
+   * The signed upload link stays valid for a few minutes after this call, so the object under
+   * the upload key could still be replaced. Everything is therefore checked on a server-side
+   * copy under a key no link was ever signed for, and only that copy is kept.
    */
   async completeUpload(
     userId: string,
@@ -123,34 +133,35 @@ export class DocumentsService {
       return toDocument(doc); // idempotent
     }
 
-    const size = await this.storage.size(doc.storageKey);
-    if (size === null) {
+    if ((await this.storage.size(doc.storageKey)) === null) {
       throw new AppException(
         HttpStatus.CONFLICT,
         ERROR_CODES.UPLOAD_INCOMPLETE,
         "We haven't received the file yet",
       );
     }
-    if (size !== doc.sizeBytes)
-      return this.reject(
-        doc,
-        userId,
-        meta,
-        'The uploaded file does not match what was declared',
-      );
+    const uploadKey = doc.storageKey;
+    const finalKey = `${uploadKey}.verified`;
+    await this.storage.copy(uploadKey, finalKey);
+    await this.storage.delete(uploadKey);
+    const rejectCopy = (reason: string) =>
+      this.reject({ ...doc, storageKey: finalKey }, userId, meta, reason);
 
-    const bytes = await this.storage.read(doc.storageKey);
+    const bytes = await this.storage.read(finalKey);
+    if (bytes.byteLength !== doc.sizeBytes)
+      return rejectCopy('The uploaded file does not match what was declared');
+
     const actualType = sniffContentType(bytes);
     if (!actualType)
-      return this.reject(
-        doc,
-        userId,
-        meta,
-        'Only PDF, JPG and PNG files are accepted',
-      );
+      return rejectCopy('Only PDF, JPG and PNG files are accepted');
+
+    // Scanned here, not only before AI reading: every stored file can be downloaded again.
+    if (!(await this.scanner.scan(bytes)).clean)
+      return rejectCopy('This file failed the safety check');
 
     const updated = await this.repo.update(doc.id, {
       status: 'uploaded',
+      storageKey: finalKey,
       contentType: actualType, // trust the bytes, not the browser's label
       sha256: createHash('sha256').update(bytes).digest('hex'),
       uploadedAt: new Date(),
@@ -160,7 +171,11 @@ export class DocumentsService {
       actorUserId: userId,
       entityType: 'document',
       entityId: doc.id,
-      metadata: { type: doc.type, sizeBytes: size, contentType: actualType },
+      metadata: {
+        type: doc.type,
+        sizeBytes: bytes.byteLength,
+        contentType: actualType,
+      },
       ip: meta.ip,
       requestId: meta.requestId,
     });

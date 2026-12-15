@@ -59,7 +59,7 @@ export class MatchingService {
     shortlisted: Set<string>,
   ) {
     const items = evaluateProgram(facts, program);
-    const { next, allPassed } = intakeDeadlines(
+    const { next, others, allPassed } = intakeDeadlines(
       program.deadlines,
       facts.profile,
       today(),
@@ -78,6 +78,7 @@ export class MatchingService {
       bucket: bucketFor(items),
       counts: countVerdicts(items),
       nextDeadline: next,
+      otherDeadlines: others,
       deadlinesPassed: allPassed,
       shortlisted: shortlisted.has(program.id),
     };

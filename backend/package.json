@@ -22,7 +22,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node scripts/migrate.mjs",
-    "admin:create": "nest build && node --env-file-if-exists=.env dist/scripts/create-admin.js",
+    "admin:create": "nest build --path tsconfig.scripts.json && node --env-file-if-exists=.env dist-scripts/scripts/create-admin.js",
     "llm:check": "node scripts/llm-check.mjs",
     "start:worker:dev": "nest start --watch --entryFile worker --path tsconfig.worker.json",
     "start:worker:prod": "node dist/worker"

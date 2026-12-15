@@ -20,7 +20,15 @@ export type Database = NodePgDatabase<typeof schema>;
       provide: PG_POOL,
       inject: [ENV],
       useFactory: (env: Env) =>
-        new pg.Pool({ connectionString: env.DATABASE_URL, max: 10 }),
+        new pg.Pool({
+          connectionString: env.DATABASE_URL,
+          max: 10,
+          // Fail fast instead of hanging (security rule 4.13): no free connection within 10 s,
+          // or one statement running longer than 30 s, is an error.
+          connectionTimeoutMillis: 10_000,
+          statement_timeout: 30_000,
+          idle_in_transaction_session_timeout: 60_000,
+        }),
     },
     {
       provide: DB,

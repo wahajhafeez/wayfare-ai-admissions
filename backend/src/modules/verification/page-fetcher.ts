@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { lookup } from 'node:dns/promises';
+import { BlockList, isIP } from 'node:net';
 import { Injectable, Logger } from '@nestjs/common';
 
 export const PAGE_FETCHER = Symbol('PAGE_FETCHER');
@@ -23,6 +25,61 @@ export const USER_AGENT =
   'WayfareVerifier/0.1 (+source re-verification; admin contact on request)';
 const TIMEOUT_MS = 20_000;
 const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_REDIRECTS = 5;
+
+// Addresses the verifier must never fetch: an admin-entered link (or a redirect from one) could
+// otherwise make the worker read internal services or cloud metadata (SSRF).
+const PRIVATE = new BlockList();
+for (const [net, bits] of [
+  ['0.0.0.0', 8],
+  ['10.0.0.0', 8],
+  ['100.64.0.0', 10],
+  ['127.0.0.0', 8],
+  ['169.254.0.0', 16],
+  ['172.16.0.0', 12],
+  ['192.0.0.0', 24],
+  ['192.168.0.0', 16],
+  ['198.18.0.0', 15],
+  ['224.0.0.0', 3],
+] as const)
+  PRIVATE.addSubnet(net, bits, 'ipv4');
+for (const [net, bits] of [
+  ['::', 127], // unspecified and loopback
+  ['fc00::', 7],
+  ['fe80::', 10],
+  ['ff00::', 8],
+  ['64:ff9b::', 96],
+] as const)
+  PRIVATE.addSubnet(net, bits, 'ipv6');
+
+export function isPublicAddress(address: string): boolean {
+  const family = isIP(address);
+  if (family === 0) return false;
+  // IPv4-mapped IPv6 (::ffff:10.0.0.1) is judged as the IPv4 address it carries.
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
+  if (mapped?.[1]) return !PRIVATE.check(mapped[1], 'ipv4');
+  return !PRIVATE.check(address, family === 4 ? 'ipv4' : 'ipv6');
+}
+
+export type Resolver = (hostname: string) => Promise<string[]>;
+const dnsResolver: Resolver = async (hostname) =>
+  (await lookup(hostname, { all: true })).map((a) => a.address);
+
+/** https only, and every address the host resolves to must be public. */
+export async function isSafeTarget(
+  url: URL,
+  resolve: Resolver = dnsResolver,
+): Promise<boolean> {
+  if (url.protocol !== 'https:' || url.username || url.password) return false;
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  if (isIP(host)) return isPublicAddress(host);
+  try {
+    const addresses = await resolve(host);
+    return addresses.length > 0 && addresses.every(isPublicAddress);
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Hash of the page's visible text (HTML) or raw bytes (PDF and others). Scripts, styles, tags and
@@ -155,23 +212,56 @@ export class HttpPageFetcher implements PageFetcher {
     }
   }
 
+  /**
+   * GET with redirects followed by hand, so every hop is checked again (https, public address),
+   * and with the body read as a stream so the size cap also holds without a content-length.
+   * A DNS answer can still change between the check and the connection; the worker's network
+   * rules are the second line of defence in production.
+   */
   private async get(url: string) {
-    const res = await fetch(url, {
-      headers: {
-        'user-agent': USER_AGENT,
-        accept: 'text/html,application/pdf;q=0.9,*/*;q=0.5',
-      },
-      redirect: 'follow',
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    let current = new URL(url);
+    let res: Response | undefined;
+    for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+      if (!(await isSafeTarget(current)))
+        return { ok: false as const, status: 0, tooLarge: false };
+      res = await fetch(current, {
+        headers: {
+          'user-agent': USER_AGENT,
+          accept: 'text/html,application/pdf;q=0.9,*/*;q=0.5',
+        },
+        redirect: 'manual',
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      const location = res.headers.get('location');
+      if (res.status < 300 || res.status >= 400 || !location) break;
+      await res.body?.cancel();
+      current = new URL(location, current);
+      res = undefined;
+    }
+    // Still redirecting after MAX_REDIRECTS hops.
+    if (!res) return { ok: false as const, status: 0, tooLarge: false };
+
     const declared = Number(res.headers.get('content-length') ?? 0);
     if (declared > MAX_BYTES) {
       await res.body?.cancel();
       return { ok: false as const, status: res.status, tooLarge: true };
     }
-    const body = Buffer.from(await res.arrayBuffer());
-    if (body.length > MAX_BYTES)
-      return { ok: false as const, status: res.status, tooLarge: true };
+    const chunks: Uint8Array[] = [];
+    let received = 0;
+    if (res.body) {
+      const reader = res.body.getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        received += value.byteLength;
+        if (received > MAX_BYTES) {
+          await reader.cancel();
+          return { ok: false as const, status: res.status, tooLarge: true };
+        }
+        chunks.push(value);
+      }
+    }
+    const body = Buffer.concat(chunks);
     if (!res.ok)
       return { ok: false as const, status: res.status, tooLarge: false };
     return {

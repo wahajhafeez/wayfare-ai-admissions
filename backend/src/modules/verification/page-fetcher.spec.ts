@@ -1,4 +1,57 @@
-import { hashContent, robotsAllows, visibleText } from './page-fetcher.js';
+import {
+  hashContent,
+  isPublicAddress,
+  isSafeTarget,
+  robotsAllows,
+  visibleText,
+} from './page-fetcher.js';
+
+describe('page fetcher target checks (SSRF)', () => {
+  it('refuses private, loopback, link-local and metadata addresses', () => {
+    for (const ip of [
+      '127.0.0.1',
+      '10.1.2.3',
+      '172.16.0.1',
+      '192.168.1.1',
+      '169.254.169.254',
+      '100.64.0.1',
+      '0.0.0.0',
+      '::1',
+      '::',
+      'fe80::1',
+      'fd00::1',
+      '::ffff:10.0.0.1',
+      'not-an-ip',
+    ])
+      expect(isPublicAddress(ip), ip).toBe(false);
+    for (const ip of ['8.8.8.8', '2606:4700:4700::1111', '::ffff:8.8.8.8'])
+      expect(isPublicAddress(ip), ip).toBe(true);
+  });
+
+  it('needs https and a host that resolves only to public addresses', async () => {
+    const to =
+      (...ips: string[]) =>
+      async () =>
+        ips;
+    const ok = (url: string, ips: string[]) =>
+      isSafeTarget(new URL(url), to(...ips));
+    expect(await ok('https://www.tudelft.nl/x', ['8.8.8.8'])).toBe(true);
+    expect(await ok('http://www.tudelft.nl/x', ['8.8.8.8'])).toBe(false);
+    expect(await ok('https://internal.example/x', ['10.0.0.5'])).toBe(false);
+    // One private address among several is enough to refuse.
+    expect(await ok('https://mixed.example/', ['8.8.8.8', '127.0.0.1'])).toBe(
+      false,
+    );
+    expect(await ok('https://127.0.0.1/', [])).toBe(false);
+    expect(await ok('https://[::1]/', [])).toBe(false);
+    expect(await ok('https://user:pw@example.org/', ['8.8.8.8'])).toBe(false);
+    expect(
+      await isSafeTarget(new URL('https://nx.example/'), async () => {
+        throw new Error('ENOTFOUND');
+      }),
+    ).toBe(false);
+  });
+});
 
 describe('page fetcher helpers', () => {
   it('follows the most specific robots.txt group and the longest matching rule', () => {

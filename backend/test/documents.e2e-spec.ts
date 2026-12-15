@@ -169,6 +169,7 @@ describe('Documents (e2e)', () => {
     const res = await u.complete().expect(422);
     expect(res.body.error.code).toBe('UNSUPPORTED_FILE');
     expect(t.storage.objects.has(u.key)).toBe(false);
+    expect(t.storage.objects.has(`${u.key}.verified`)).toBe(false);
     const [row] = await t.db
       .select()
       .from(documents)
@@ -223,7 +224,24 @@ describe('Documents (e2e)', () => {
       .delete(`${D}/${u.id}`)
       .set('Authorization', other.auth)
       .expect(404);
-    expect(t.storage.objects.has(u.key)).toBe(true);
+    // Kept, but only as the verified copy: the key the upload link was signed for is gone.
+    expect(t.storage.objects.has(`${u.key}.verified`)).toBe(true);
+    expect(t.storage.objects.has(u.key)).toBe(false);
+  });
+
+  it('ignores a file swapped in through the still-valid upload link', async () => {
+    const { auth } = await signUpStudent(t.app);
+    const u = await upload(auth, passport(PDF), PDF);
+    await u.complete().expect(200);
+    // The signed PUT link outlives /complete; a second PUT lands on the old key only.
+    t.storage.simulateUpload(u.key, new TextEncoder().encode('MZ not a pdf'));
+    const kept = t.storage.objects.get(`${u.key}.verified`);
+    expect(kept && Buffer.from(kept).equals(Buffer.from(PDF))).toBe(true);
+    const [row] = await t.db
+      .select()
+      .from(documents)
+      .where(eq(documents.id, u.id));
+    expect(row?.storageKey).toBe(`${u.key}.verified`);
   });
 
   it('only links to the caller’s own qualifications', async () => {

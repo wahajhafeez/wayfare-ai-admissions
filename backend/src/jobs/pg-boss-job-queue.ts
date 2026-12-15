@@ -7,6 +7,7 @@ import { PgBoss } from 'pg-boss';
 import type { Env } from '../config/env.js';
 import type { JobQueue } from './job-queue.js';
 import {
+  JOB_QUEUE_POLICY,
   JOB_QUEUE_SETTINGS,
   JOBS,
   jobPayloadSchemas,
@@ -50,8 +51,22 @@ export class PgBossJobQueue
       throw error;
     }
     for (const name of Object.values(JOBS)) {
-      if (!(await this.boss.getQueue(name))) {
-        await this.boss.createQueue(name, JOB_QUEUE_SETTINGS[name]);
+      const wanted = {
+        ...JOB_QUEUE_SETTINGS[name],
+        policy: JOB_QUEUE_POLICY[name],
+      };
+      const existing = await this.boss.getQueue(name);
+      if (!existing) {
+        await this.boss.createQueue(name, wanted);
+      } else if (existing.policy !== wanted.policy) {
+        // A queue's policy can't be changed in place. Jobs still waiting in it are dropped; the
+        // maintenance job and the 6-hourly scan put the work back.
+        this.logger.warn(
+          { queue: name, from: existing.policy, to: wanted.policy },
+          'Recreating queue with a new policy',
+        );
+        await this.boss.deleteQueue(name);
+        await this.boss.createQueue(name, wanted);
       }
     }
   }

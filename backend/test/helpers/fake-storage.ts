@@ -49,6 +49,12 @@ export class FakeObjectStorage implements ObjectStorage {
     return bytes;
   }
 
+  async copy(fromKey: string, toKey: string) {
+    const bytes = this.objects.get(fromKey);
+    if (!bytes) throw new Error(`No object ${fromKey}`);
+    this.objects.set(toKey, bytes);
+  }
+
   async delete(key: string) {
     this.objects.delete(key);
   }

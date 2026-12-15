@@ -12,6 +12,7 @@ import {
   ne,
   or,
   type SQL,
+  isNull,
 } from 'drizzle-orm';
 import { DB, type Database } from '../../database/database.module.js';
 import { sources, type SourceRow } from '../../database/schema/index.js';
@@ -118,6 +119,15 @@ export class SourcesRepository {
         ),
       )
       .orderBy(asc(sources.nextVerificationDue))
+      .limit(limit);
+  }
+
+  listActiveWithoutBaseline(limit: number): Promise<SourceRow[]> {
+    return this.db
+      .select()
+      .from(sources)
+      .where(and(eq(sources.status, 'active'), isNull(sources.contentHash)))
+      .orderBy(asc(sources.lastVerifiedAt))
       .limit(limit);
   }
 

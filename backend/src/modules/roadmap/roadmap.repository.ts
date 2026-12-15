@@ -91,11 +91,23 @@ export class RoadmapRepository {
       .orderBy(asc(attestationRules.sequence), asc(attestationRules.id));
   }
 
-  async insertRule(values: RuleValues): Promise<AttestationRuleRow> {
-    const [row] = await this.db
-      .insert(attestationRules)
-      .values(values)
-      .returning();
+  async findRule(
+    id: string,
+    tx: Tx = this.db,
+  ): Promise<AttestationRuleRow | undefined> {
+    const [row] = await tx
+      .select()
+      .from(attestationRules)
+      .where(eq(attestationRules.id, id))
+      .limit(1);
+    return row;
+  }
+
+  async insertRule(
+    values: RuleValues,
+    tx: Tx = this.db,
+  ): Promise<AttestationRuleRow> {
+    const [row] = await tx.insert(attestationRules).values(values).returning();
     if (!row) throw new Error('Rule insert returned no row');
     return row;
   }
@@ -103,8 +115,9 @@ export class RoadmapRepository {
   async updateRule(
     id: string,
     values: RuleValues,
+    tx: Tx = this.db,
   ): Promise<AttestationRuleRow | undefined> {
-    const [row] = await this.db
+    const [row] = await tx
       .update(attestationRules)
       .set({ ...values, updatedAt: new Date() })
       .where(eq(attestationRules.id, id))
