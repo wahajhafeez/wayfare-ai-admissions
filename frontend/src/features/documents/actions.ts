@@ -1,5 +1,6 @@
 'use server';
 
+import { requireRole } from '@/lib/auth/current-user';
 import {
   analyzeDocumentResponseSchema,
   createUploadRequestSchema,
@@ -28,6 +29,7 @@ const errorMessage = (error: unknown, fallback: string) => {
 
 /** Step 1: register the upload and get a short-lived signed URL for the browser to PUT to. */
 export async function startUploadAction(input: CreateUploadRequest): Promise<StartUploadResult> {
+  await requireRole('student'); // never rely on the page or the API alone (defence in depth)
   const parsed = createUploadRequestSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, message: 'Please check the highlighted fields.', fieldErrors: fieldErrorsFromZod(parsed.error) };
@@ -42,6 +44,7 @@ export async function startUploadAction(input: CreateUploadRequest): Promise<Sta
 
 /** Step 3: ask the API to verify what actually arrived in storage. */
 export async function completeUploadAction(documentId: string): Promise<CompleteUploadResult> {
+  await requireRole('student'); // never rely on the page or the API alone (defence in depth)
   const id = z.uuid().safeParse(documentId);
   if (!id.success) return { ok: false, message: 'Unknown upload.' };
   try {
@@ -56,6 +59,7 @@ export async function completeUploadAction(documentId: string): Promise<Complete
 
 /** Cleans up after a failed PUT so it doesn't count toward the document limit. */
 export async function discardUploadAction(documentId: string): Promise<void> {
+  await requireRole('student'); // never rely on the page or the API alone (defence in depth)
   const id = z.uuid().safeParse(documentId);
   if (!id.success) return;
   try {
@@ -66,6 +70,7 @@ export async function discardUploadAction(documentId: string): Promise<void> {
 }
 
 export async function deleteDocumentAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  await requireRole('student'); // never rely on the page or the API alone (defence in depth)
   const id = z.uuid().safeParse(fd.get('id'));
   if (!id.success) return { status: 'error', message: 'That document no longer exists.' };
   try {
@@ -80,6 +85,7 @@ export async function deleteDocumentAction(_prev: FormState, fd: FormData): Prom
 
 /** Starts the AI reader. Consent is the checkbox; the API refuses without it too. */
 export async function analyzeDocumentAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  await requireRole('student'); // never rely on the page or the API alone (defence in depth)
   const id = z.uuid().safeParse(fd.get('id'));
   if (!id.success) return { status: 'error', message: 'That document no longer exists.' };
   if (fd.get('consent') !== 'on') {
@@ -100,6 +106,7 @@ export async function analyzeDocumentAction(_prev: FormState, fd: FormData): Pro
 
 /** Student confirms (unchanged value) or corrects one field the AI read. Empty = not on the document. */
 export async function reviewFieldAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  await requireRole('student'); // never rely on the page or the API alone (defence in depth)
   const id = z.uuid().safeParse(fd.get('id'));
   const key = fd.get('key');
   const raw = fd.get('value');

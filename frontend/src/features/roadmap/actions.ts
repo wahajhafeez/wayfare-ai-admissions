@@ -1,5 +1,6 @@
 'use server';
 
+import { requireRole } from '@/lib/auth/current-user';
 import { roadmapTaskSchema, taskStatusSchema } from '@wayfare/shared';
 import { refresh } from 'next/cache';
 import { z } from 'zod';
@@ -14,6 +15,7 @@ const fail = (error: unknown): FormState => {
 
 /** Builds or rebuilds the roadmap from the shortlist; progress on unchanged tasks is kept. */
 export async function generateRoadmapAction(): Promise<FormState> {
+  await requireRole('student'); // never rely on the page or the API alone (defence in depth)
   try {
     await apiRequest('/roadmap', null, { method: 'POST' });
   } catch (error) {
@@ -24,6 +26,7 @@ export async function generateRoadmapAction(): Promise<FormState> {
 }
 
 export async function setTaskStatusAction(taskId: string, status: string): Promise<FormState> {
+  await requireRole('student'); // never rely on the page or the API alone (defence in depth)
   const id = z.uuid().safeParse(taskId);
   const s = taskStatusSchema.safeParse(status);
   if (!id.success || !s.success) return { status: 'error', message: 'Unknown task or status.' };

@@ -7,6 +7,8 @@ Each of these cost real time once. Check here before debugging from scratch.
 | Symptom | Cause | Fix |
 |---|---|---|
 | `npm install` was run by mistake, or a `package-lock.json` appears | The repo is pnpm-only (company rule 5.0) | Delete `package-lock.json` and `node_modules`, then `pnpm install --frozen-lockfile`. `packageManager` pins `pnpm@12.23.0` |
+| API or worker stops at start with `Invalid environment configuration … NODE_ENV` | `NODE_ENV` is required and has no default (so a deployment can never start in dev mode by accident) | Add `NODE_ENV=development` to `backend/.env` |
+| `dev:api` / `dev:worker` exit at once with code 3221225773 or `VirtualAlloc failed` | The PC ran out of memory (two TypeScript watchers + Docker + other projects) | Close other projects, or run compiled builds as `start-demo.cmd` does |
 | API crashes `ECONNREFUSED 127.0.0.1:5433` | Docker containers not running | Open Docker Desktop, `pnpm run db:up`. Containers are `restart: unless-stopped`, so they return after a reboot once Docker starts |
 | `minio/minio` image not found | MinIO removed its Docker Hub images (Sept 2026) | We use `cgr.dev/chainguard/minio:latest`; the bucket is created by `scripts/create-bucket.mjs` (run by `db:up`) — ADR-011 |
 | Types from `@wayfare/shared` look old / "export not found" | `shared/dist` not rebuilt | `pnpm run build:shared` after **every** change in `shared/src` (or keep `pnpm run dev:shared` running) |

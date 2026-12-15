@@ -1,5 +1,6 @@
 'use server';
 
+import { requireRole } from '@/lib/auth/current-user';
 import {
   conflictInputSchema,
   deadlineInputSchema,
@@ -72,11 +73,13 @@ function ruleFieldNames(errors: Record<string, string>): Record<string, string> 
 const missing: FormState = { status: 'error', message: 'That item no longer exists.' };
 
 export async function saveSourceAction(id: string | null, _prev: FormState, fd: FormData): Promise<FormState> {
+  await requireRole('platform_admin'); // never rely on the page or the API alone (defence in depth)
   const input = sourceFromForm(fd);
   return id ? send(sourceInputSchema, input, `/admin/sources/${uuid(id) ?? ''}`, 'PUT') : send(sourceInputSchema, input, '/admin/sources', 'POST');
 }
 
 export async function savePortalAction(id: string | null, _prev: FormState, fd: FormData): Promise<FormState> {
+  await requireRole('platform_admin'); // never rely on the page or the API alone (defence in depth)
   const input = portalFromForm(fd);
   return id
     ? send(portalInputSchema, input, `/admin/application-portals/${uuid(id) ?? ''}`, 'PUT')
@@ -84,6 +87,7 @@ export async function savePortalAction(id: string | null, _prev: FormState, fd: 
 }
 
 export async function saveUniversityAction(id: string | null, _prev: FormState, fd: FormData): Promise<FormState> {
+  await requireRole('platform_admin'); // never rely on the page or the API alone (defence in depth)
   const input = universityFromForm(fd);
   return id
     ? send(universityInputSchema, input, `/admin/universities/${uuid(id) ?? ''}`, 'PUT')
@@ -92,6 +96,7 @@ export async function saveUniversityAction(id: string | null, _prev: FormState, 
 
 /** Creates a program and opens it, so its requirements and deadlines can be added next. */
 export async function createProgramAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  await requireRole('platform_admin'); // never rely on the page or the API alone (defence in depth)
   const checked = validateForApi(programInputSchema, programFromForm(fd));
   if (!checked.ok) return { status: 'error', message: 'Please check the highlighted fields.', fieldErrors: checked.fieldErrors };
   let id: string;
@@ -105,6 +110,7 @@ export async function createProgramAction(_prev: FormState, fd: FormData): Promi
 }
 
 export async function updateProgramAction(id: string, _prev: FormState, fd: FormData): Promise<FormState> {
+  await requireRole('platform_admin'); // never rely on the page or the API alone (defence in depth)
   const programId = uuid(id);
   if (!programId) return missing;
   return send(programUpdateSchema, programFromForm(fd), `/admin/programs/${programId}`, 'PUT');
@@ -124,6 +130,7 @@ export async function saveFactAction(
   _prev: FormState,
   fd: FormData,
 ): Promise<FormState> {
+  await requireRole('platform_admin'); // never rely on the page or the API alone (defence in depth)
   const fact = FACTS[kind];
   const pid = uuid(programId);
   if (!fact || !pid) return missing;
@@ -135,6 +142,7 @@ export async function saveFactAction(
 
 /** Retires (never deletes) a requirement, language requirement or deadline. */
 export async function retireFactAction(kind: FactPath, programId: string, factId: string): Promise<FormState> {
+  await requireRole('platform_admin'); // never rely on the page or the API alone (defence in depth)
   const pid = uuid(programId);
   const fid = uuid(factId);
   if (!FACTS[kind] || !pid || !fid) return missing;
@@ -152,6 +160,7 @@ export async function retireFactAction(kind: FactPath, programId: string, factId
 
 /** An admin re-checked the page by hand. */
 export async function verifySourceAction(id: string, _prev: FormState, fd: FormData): Promise<FormState> {
+  await requireRole('platform_admin'); // never rely on the page or the API alone (defence in depth)
   const sourceId = uuid(id);
   if (!sourceId) return missing;
   return send(verifySourceInputSchema, verifyFromForm(fd), `/admin/sources/${sourceId}/verify`, 'POST');
@@ -159,10 +168,12 @@ export async function verifySourceAction(id: string, _prev: FormState, fd: FormD
 
 /** Flags two sources disagreeing about a fact. The fact itself is not changed. */
 export async function flagConflictAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  await requireRole('platform_admin'); // never rely on the page or the API alone (defence in depth)
   return send(conflictInputSchema, conflictFromForm(fd), '/admin/conflicts', 'POST');
 }
 
 export async function resolveConflictAction(id: string, _prev: FormState, fd: FormData): Promise<FormState> {
+  await requireRole('platform_admin'); // never rely on the page or the API alone (defence in depth)
   const conflictId = uuid(id);
   if (!conflictId) return missing;
   return send(resolveConflictInputSchema, resolveFromForm(fd), `/admin/conflicts/${conflictId}/resolve`, 'POST');

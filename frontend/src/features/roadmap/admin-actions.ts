@@ -1,5 +1,6 @@
 'use server';
 
+import { requireRole } from '@/lib/auth/current-user';
 import { attestationRuleInputSchema, attestationStepInputSchema } from '@wayfare/shared';
 import { refresh } from 'next/cache';
 import { z } from 'zod';
@@ -34,11 +35,13 @@ const idPath = (base: string, id: string | null) => {
 };
 
 export async function saveAttestationStepAction(id: string | null, _prev: FormState, fd: FormData): Promise<FormState> {
+  await requireRole('platform_admin'); // never rely on the page or the API alone (defence in depth)
   const { path, method } = idPath('/admin/attestation-steps', id);
   return send(attestationStepInputSchema, attestationStepFromForm(fd), path, method);
 }
 
 export async function saveAttestationRuleAction(id: string | null, _prev: FormState, fd: FormData): Promise<FormState> {
+  await requireRole('platform_admin'); // never rely on the page or the API alone (defence in depth)
   const { path, method } = idPath('/admin/attestation-rules', id);
   return send(attestationRuleInputSchema, attestationRuleFromForm(fd), path, method);
 }
