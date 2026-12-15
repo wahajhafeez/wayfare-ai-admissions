@@ -41,6 +41,9 @@ export function putWithProgress(
     };
     xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error(`Storage responded ${xhr.status}`)));
     xhr.onerror = () => reject(new Error('Network error'));
+    // 10 MB on a slow mobile connection can take minutes; after 5 the link has nearly expired anyway.
+    xhr.timeout = 5 * 60 * 1000;
+    xhr.ontimeout = () => reject(new Error('Upload timed out'));
     xhr.send(file);
   });
 }

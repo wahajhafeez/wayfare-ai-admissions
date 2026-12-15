@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import type { InputHTMLAttributes } from 'react';
 
 type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'id' | 'name'> & {
@@ -9,7 +10,8 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'id' | 'name'> & {
 
 /** Labelled input with accessible hint/error wiring. One field name per form. */
 export function TextField({ label, name, error, hint, className = '', ...input }: Props) {
-  const id = `field-${name}`;
+  // Unique per rendered field: two forms on one page can both have a field called "name".
+  const id = `field-${name}-${useId()}`;
   const describedBy = [hint && !error && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(' ');
 
   return (

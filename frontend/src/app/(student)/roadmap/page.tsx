@@ -62,6 +62,8 @@ async function Roadmap() {
   }
 
   const atRisk = roadmap.tasks.filter((t) => t.atRisk && t.status !== 'done').length;
+  // The fact behind "first deadline": the application task due that day, with its live source state.
+  const anchorTask = roadmap.tasks.find((t) => t.kind === 'application' && t.dueOn !== null && t.dueOn === roadmap.anchorDeadline);
   return (
     <>
       <section className="flex flex-col gap-3 rounded-xl border border-line bg-white p-5">
@@ -70,6 +72,7 @@ async function Roadmap() {
           {roadmap.anchorDeadline ? ` · first deadline ${roadmap.anchorDeadline}` : ' · no upcoming deadline on your list'}
           {` · ${roadmap.tasks.length} tasks`}
         </p>
+        {anchorTask?.source && <SourceBadge source={anchorTask.source} />}
         {roadmap.isOutdated && (
           <p role="status" className="text-sm font-medium text-status-attention-fg">
             {ROADMAP_OUTDATED_NOTICE}

@@ -116,7 +116,7 @@ export function TestScoresSection({ scores }: { scores: TestScore[] }) {
       {scores.length === 0 && editing !== 'new' && (
         <p className="text-sm text-ink/70">
           Add an English test you’ve taken, booked or plan to take. Programs set their own minimums;
-          we’ll compare against them once matching is available.
+          Matches compares your result with each program’s verified minimum.
         </p>
       )}
       <ul className="flex flex-col gap-3">

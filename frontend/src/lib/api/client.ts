@@ -6,6 +6,9 @@ import { getSessionToken } from '@/lib/auth/session-cookie';
 import { serverEnv } from '@/lib/env';
 import { ApiError } from './api-error';
 
+/** Longest API call is building a roadmap (a few seconds); anything past this is a failure. */
+const API_TIMEOUT_MS = 20_000;
+
 type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 interface RequestOptions {
@@ -50,6 +53,8 @@ export async function apiRequest(
     headers: requestHeaders,
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: 'no-store',
+    // A hung API must not hang the page render or a server action (security rule 4.13).
+    signal: AbortSignal.timeout(API_TIMEOUT_MS),
   });
 
   if (!response.ok) throw await toApiError(response);

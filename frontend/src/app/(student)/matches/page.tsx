@@ -1,7 +1,8 @@
-import { MATCH_BUCKETS, MATCH_DISCLAIMER } from '@wayfare/shared';
+import { MATCH_BUCKETS, MATCH_DISCLAIMER, PROGRAM_RECHECK_NOTICE, SEVERAL_DEADLINES_NOTICE } from '@wayfare/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Suspense } from 'react';
+import { SourceBadge } from '@/components/ui/source-badge';
 import { StatusTag } from '@/components/ui/status-tag';
 import { ShortlistButton } from '@/features/matching/components/shortlist-button';
 import { getMatches } from '@/features/matching/data';
@@ -76,11 +77,25 @@ async function Matches() {
                     </div>
                     {m.shortlisted && <StatusTag tone="ok">On my list</StatusTag>}
                   </div>
+                  {m.program.status === 'needs_reverification' && (
+                    <p role="status" className="text-sm font-medium text-status-attention-fg">
+                      {PROGRAM_RECHECK_NOTICE}
+                    </p>
+                  )}
                   <p className="font-mono text-xs text-ink/70">
                     {m.counts.meets} meet · {m.counts.does_not_meet} not yet · {m.counts.uncertain} uncertain
-                    {m.nextDeadline ? ` · apply by ${m.nextDeadline.dueOn}` : ''}
                     {m.deadlinesPassed ? ' · this intake’s deadlines have passed' : ''}
                   </p>
+                  {m.nextDeadline && (
+                    <div className="flex flex-col gap-1">
+                      <p className="font-mono text-xs text-ink">
+                        apply by {m.nextDeadline.dueOn} ({m.nextDeadline.timezone})
+                        {m.nextDeadline.appliesTo ? ` · ${m.nextDeadline.appliesTo}` : ''}
+                      </p>
+                      {m.otherDeadlines.length > 0 && <p className="text-xs text-ink/80">{SEVERAL_DEADLINES_NOTICE}</p>}
+                      <SourceBadge source={m.nextDeadline.source} />
+                    </div>
+                  )}
                   <div className="flex flex-wrap gap-2">
                     <Link href={`/matches/${m.program.id}`} className="rounded-md border border-line px-4 py-2.5 text-sm font-medium text-ink hover:bg-paper-deep">
                       See why
