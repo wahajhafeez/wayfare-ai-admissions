@@ -1,0 +1,67 @@
+import 'server-only';
+import { apiErrorSchema } from '@wayfare/shared';
+import { headers } from 'next/headers';
+import type { z } from 'zod';
+import { getSessionToken } from '@/lib/auth/session-cookie';
+import { serverEnv } from '@/lib/env';
+import { ApiError } from './api-error';
+
+type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+
+interface RequestOptions {
+  method?: Method;
+  body?: unknown;
+  /** Attach the signed-in user's session token. Default true. */
+  authenticated?: boolean;
+  /** Extra request headers, e.g. Idempotency-Key for checkout. */
+  headers?: Record<string, string>;
+}
+
+/**
+ * The only way the web app talks to the API. Server-side only: forwards the session as a bearer
+ * token and the client IP for rate limiting, and parses every response with a shared zod schema.
+ */
+export async function apiRequest<S extends z.ZodType>(
+  path: string,
+  schema: S,
+  options?: RequestOptions,
+): Promise<z.output<S>>;
+export async function apiRequest(path: string, schema: null, options?: RequestOptions): Promise<void>;
+export async function apiRequest(
+  path: string,
+  schema: z.ZodType | null,
+  { method = 'GET', body, authenticated = true, headers: extra }: RequestOptions = {},
+): Promise<unknown> {
+  const requestHeaders = new Headers({ accept: 'application/json' });
+  if (body !== undefined) requestHeaders.set('content-type', 'application/json');
+  for (const [name, value] of Object.entries(extra ?? {})) requestHeaders.set(name, value);
+
+  if (authenticated) {
+    const token = await getSessionToken();
+    if (token) requestHeaders.set('authorization', `Bearer ${token}`);
+  }
+
+  // Only trustworthy when the platform in front of Next.js sets X-Forwarded-For (e.g. Vercel).
+  const clientIp = (await headers()).get('x-forwarded-for')?.split(',')[0]?.trim();
+  if (clientIp) requestHeaders.set('x-forwarded-for', clientIp);
+
+  const response = await fetch(`${serverEnv().API_URL}${path}`, {
+    method,
+    headers: requestHeaders,
+    body: body === undefined ? undefined : JSON.stringify(body),
+    cache: 'no-store',
+  });
+
+  if (!response.ok) throw await toApiError(response);
+  if (schema === null || response.status === 204) return undefined;
+  return schema.parse(await response.json());
+}
+
+async function toApiError(response: Response): Promise<ApiError> {
+  const parsed = apiErrorSchema.safeParse(await response.json().catch(() => null));
+  if (!parsed.success) {
+    return new ApiError(response.status, 'INTERNAL', `API responded ${response.status}`);
+  }
+  const { code, message, requestId, details } = parsed.data.error;
+  return new ApiError(response.status, code, message, requestId, details);
+}

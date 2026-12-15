@@ -1,0 +1,67 @@
+# Wayfare — Gotchas (things that already bit us)
+
+Each of these cost real time once. Check here before debugging from scratch.
+
+## Setup / tooling
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `npm install` was run by mistake, or a `package-lock.json` appears | The repo is pnpm-only (company rule 5.0) | Delete `package-lock.json` and `node_modules`, then `pnpm install --frozen-lockfile`. `packageManager` pins `pnpm@12.23.0` |
+| API crashes `ECONNREFUSED 127.0.0.1:5433` | Docker containers not running | Open Docker Desktop, `pnpm run db:up`. Containers are `restart: unless-stopped`, so they return after a reboot once Docker starts |
+| `minio/minio` image not found | MinIO removed its Docker Hub images (Sept 2026) | We use `cgr.dev/chainguard/minio:latest`; the bucket is created by `scripts/create-bucket.mjs` (run by `db:up`) — ADR-011 |
+| Types from `@wayfare/shared` look old / "export not found" | `shared/dist` not rebuilt | `pnpm run build:shared` after **every** change in `shared/src` (or keep `pnpm run dev:shared` running) |
+| `admin:create` "invalid email" | Credentials come from env vars, not prompts | `ADMIN_EMAIL=… ADMIN_NAME=… ADMIN_PASSWORD='…' pnpm run admin:create` |
+| Commands fail when run inside `backend/` or `frontend/` | Workspace scripts expect the root | Run from the repo root, or use `pnpm --filter @wayfare/backend run <script>` |
+| `pnpm setup` / `pnpm doctor` do something unrelated | Both are pnpm's own built-in commands and win over our scripts | Always write `pnpm run setup` and `pnpm run doctor` |
+| `ADMIN_EMAIL=… pnpm run admin:create` fails in PowerShell | `VAR=value command` is bash syntax | Use Git Bash, or in PowerShell set `$env:ADMIN_EMAIL`, `$env:ADMIN_NAME`, `$env:ADMIN_PASSWORD` first and remove them after |
+| A dependency "needs its build script" after install | pnpm blocks dependency build scripts; `pnpm-workspace.yaml` → `allowBuilds` lists the reviewed ones as `false` | Do not flip one to `true` without a review (security rule 5.3) |
+| Port 3000 is already taken, or `pnpm run doctor` says "Web app is running on :3000" before you started it | Another project uses port 3000 (doctor only checks that the port answers) | Start the web app on another port: `PORT=3001 pnpm run dev:web` (PowerShell: `$env:PORT=3001` first), then open `http://localhost:3001` |
+| `pnpm run setup` hangs at "Starting Postgres + MinIO" on a new machine | The first image download stalled (slow network, or the laptop went to sleep) | Stop it, run `docker compose pull` to see the progress, then `pnpm run setup` again |
+| `docker compose up` says the image digest was not found after you changed a tag | Images are pinned by digest in `docker-compose.yml` (security rule 5.5) | Pull the tag, then copy the new digest as the comment in that file explains |
+| Every form says "We couldn't complete that right now … [dev: fetch failed]" right after `pnpm run admin:create` | `admin:create` runs `nest build`, which deletes `backend/dist` while `dev:api` is serving from it; the API exits with `Cannot find module …\dist\main` | Create the admin before starting `dev:api`, or stop and start `pnpm run dev:api` afterwards |
+| Document reading never finishes | Worker not running | `pnpm run dev:worker` (third terminal). `pnpm run doctor` reports it |
+
+## Frontend (Next.js 16)
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Code from memory doesn't compile / behaves oddly | Next 16 differs from older versions (`cacheComponents`, typed `PageProps<'/route'>`, `refresh()` from `next/cache`) | Read `frontend/AGENTS.md` and `frontend/node_modules/next/dist/docs/` first |
+| `tsc` errors about `PageProps` / route types | Route types not generated | `pnpm exec next typegen` (in `frontend/`) before `tsc` |
+| Build error: dynamic data outside `<Suspense>` | `cacheComponents: true` | Read cookies/session inside a component wrapped in `<Suspense>` (see any page: `requireRole()` is called inside the suspended child) |
+| `next build` fails offline fetching Google Fonts | `next/font/google` downloads at build time | Build with internet; in a sandbox without network, temporarily stub the fonts in `src/app/layout.tsx` and **restore** after |
+| Form saves silently fail with 400 | Server action sent the **zod output** (defaults like `division: null`) instead of the user's input | Use `validateForApi(schema, input)` from `lib/forms/form-state.ts` — validates, then sends the input (the T2 bug) |
+| Form clears everything the user typed on a validation error | React 19 resets forms after an action | Wrap with `keepValuesOnSubmit(action)` (used inside `ActionForm`) |
+| Field errors don't appear on nested inputs (`rule.minValue`, `conditions.portalTypes`) | API error paths ≠ form field names | Map them (`ruleFieldNames` in `features/catalog/actions.ts`, `flatten` in `features/roadmap/admin-actions.ts`) |
+| Need a custom header (e.g. `Idempotency-Key`) | — | `apiRequest(path, schema, { headers: {...} })` in `lib/api/client.ts` |
+
+## Backend (NestJS 12 ESM)
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `Cannot find module './x'` at runtime | ESM/nodenext | Relative imports need the `.js` extension |
+| `oxlint` prints nothing in some shells/CI | Output format detection | `pnpm exec oxlint --format=default src test` |
+| e2e test hangs forever (PGlite) | A repository call inside a transaction used the global `db` instead of `tx` → deadlock on PGlite's single connection | Pass `tx` everywhere inside `db.transaction(...)` (type `Tx`) |
+| POST that isn't a create returns 201 | Nest default | `@HttpCode(200)` (verify, resolve, roadmap generate, test-payment complete) |
+| e2e fails with `PGlite failed to initialize properly` / `Worker exited unexpectedly` while the dev servers run | Not enough free memory on a 16 GB laptop (each e2e worker starts a WASM Postgres) | Stop `dev:api`, `dev:worker` and `dev:web` (and other heavy apps), then run `pnpm run test:e2e` again |
+| e2e workers die with `Fatal process out of memory: Zone`, or hooks time out at 10 s | One PGlite (WASM Postgres) per test file, all in parallel | `vitest.config.e2e.ts` caps it at `maxWorkers: 2` and `hookTimeout: 60_000`; keep those |
+| e2e suite takes ~2 min | PGlite runs real migrations per file | Normal. Run one file: `pnpm exec vitest run --config vitest.config.e2e.ts test/roadmap.e2e-spec.ts` |
+| Changing a constructor of `JobHandlers` breaks `document-analysis.e2e-spec.ts` | The test builds `JobHandlers` by hand | Update the test's constructor call |
+
+## AI / Gemini
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `llm:check` → 503 / 504 | Google overload, not your key | Script retries with backoff; or `LLM_MODEL=gemini-3.5-flash-lite pnpm run llm:check` |
+| Worried about privacy | Free tier may use inputs for training | **Only SAMPLE documents** on the free tier; pick a paid provider before real students (Phase 2) |
+| Wrong document type uploaded | — | The agent flags it with low confidence; the UI says so. That's intended |
+
+## Product traps (not bugs — don't "fix" them)
+
+- Matches show "uncertain" a lot → requirements have no `rule`, grades are on another scale, or a
+  different English test. That's correct behaviour; add a rule from the source, never convert grades.
+- Empty catalog / empty checklist → no verified data entered yet. Don't seed from memory or the PDF.
+- A program flips to `needs_reverification` → its source page changed. An admin re-checks the facts
+  and sets it back to `active` by hand (no auto-revert yet).
+- TOEFL iBT changed to a 1–6 band scale in Jan 2026; the profile still stores 0–120. Matcher says
+  "uncertain" when scales differ. Fix is in Phase 2.
+- Test checkout page exists only with `PAYMENT_PROVIDER=dev`; production refuses that provider.

@@ -1,0 +1,65 @@
+# dependencies
+node_modules/
+
+# builds
+dist/
+dist-worker/
+.next/
+out/
+build/
+*.tsbuildinfo
+coverage/
+
+# env & secrets — only .env.example is committed
+.env
+.env.*
+!.env.example
+
+# local Claude settings (personal, not shared)
+.claude/settings.local.json
+
+# OS / editor
+.DS_Store
+*.log
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# --- SoftMind Developer Security Rules ---
+
+# Rule 5.0: pnpm only. These lockfiles must never come back.
+package-lock.json
+npm-shrinkwrap.json
+yarn.lock
+
+# Rule 1.3 / 1.6: keys, certificates and service-account files never belong in the repo
+*.pem
+*.key
+*.p12
+*.pfx
+service-account*.json
+
+# Rule 6.8: throwaway scripts
+scratch/
+*.scratch.*
+
+# Rule 4.17: build output
+*.bundle
+
+# Rule 6.8: test results, recordings and generated reports
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+junit*.xml
+*.junit.xml
+*.lcov
+security-report.html
+
+# Database dumps can hold student PII (local-setup skill uses pg_dump)
+*.dump
+*.sql.gz
+
+# pnpm
+.pnpm-store/
+.pnpm-debug.log*

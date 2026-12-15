@@ -1,0 +1,53 @@
+// Applies Drizzle migrations and, unlike `drizzle-kit migrate`, says exactly why it failed.
+// Usage (from the repo root): pnpm run db:migrate
+import { existsSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { migrate } from 'drizzle-orm/node-postgres/migrator';
+import pg from 'pg';
+
+const backendDir = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const envFile = resolve(backendDir, '.env');
+const fail = (msg) => {
+  console.error(`\n✗ ${msg}\n`);
+  process.exit(1);
+};
+
+if (!existsSync(envFile)) fail('backend/.env is missing. From the repo root run:  cp backend/.env.example backend/.env');
+process.loadEnvFile(envFile);
+const url = process.env.DATABASE_URL;
+if (!url) fail('DATABASE_URL is not set in backend/.env');
+
+const safeUrl = url.replace(/\/\/([^:/@]+):[^@]*@/, '//$1:***@');
+const pool = new pg.Pool({ connectionString: url, connectionTimeoutMillis: 5000, max: 1 });
+
+try {
+  await pool.query('select 1');
+} catch (error) {
+  await pool.end().catch(() => {});
+  const code = error?.code ?? error?.errors?.[0]?.code;
+  const reasons = {
+    ECONNREFUSED:
+      'Nothing is accepting connections there. Open Docker Desktop, wait until it says it is running, then run:  pnpm run db:up',
+    ETIMEDOUT: 'Connection timed out. Is Docker Desktop running? Then run:  pnpm run db:up',
+    ENOTFOUND: 'The database host in DATABASE_URL does not exist. Check backend/.env.',
+    '28P01':
+      'Postgres rejected the wayfare user/password. Another Postgres (a locally installed one) is probably ' +
+      'answering on that port. Stop it and run:  pnpm run db:up',
+    '3D000':
+      'The "wayfare" database does not exist on the server at that port — probably a different Postgres, not the Docker one. Stop it and run:  pnpm run db:up',
+    '28000': 'Postgres refused the role. Probably a different Postgres on port 5432; stop it and run:  pnpm run db:up',
+  };
+  fail(`Can't connect to Postgres at ${safeUrl}\n  ${error?.message ?? error}\n  → ${reasons[code] ?? 'See the message above.'}`);
+}
+
+try {
+  await migrate(drizzle(pool), { migrationsFolder: resolve(backendDir, 'src/database/migrations') });
+  const { rows } = await pool.query('select count(*)::int as n from drizzle.__drizzle_migrations');
+  console.log(`✓ Database is up to date (${rows[0].n} migrations applied) — ${safeUrl}`);
+} catch (error) {
+  fail(`Migration failed: ${error?.message ?? error}${error?.cause ? `\n  cause: ${error.cause.message ?? error.cause}` : ''}`);
+} finally {
+  await pool.end().catch(() => {});
+}

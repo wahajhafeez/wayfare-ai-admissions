@@ -1,0 +1,114 @@
+# Wayfare — Remaining work (short, prioritized)
+
+Full detail with research notes and links: **`docs/PHASE_2_BACKLOG.md`**. Tick items there as they close
+and update `docs/IMPLEMENTATION_PROGRESS.md`.
+
+## P0 — before any real student
+- [x] **Live click-through of T1–T10** in a browser, done 2026-12-14 with TEST data on the Windows laptop (sign-up → profile →
+  upload → AI reading → admin catalog and attestation → match → shortlist → test checkout → roadmap → tasks →
+  conflict flag). Everything works; what it found is under "Found in the click-through" below.
+- [ ] Playwright e2e for that path (needs `@playwright/test`, a new dependency: ask first).
+- [ ] **Verified catalog data** via `/admin`: start with TU Delft MSc CS, UvA MSc Software Engineering, Twente CS, then 5–10 German English-taught master's (Uni-Assist). Every fact re-checked on the official page (skill `verified-data-entry`).
+- [ ] **Attestation steps + rules** via `/admin/attestation`: HEC degree attestation, IBCC equivalence (Matric/FSc, O/A levels), MOFA vs apostille, sworn translation, APS (Germany) — official pages only.
+- [ ] **TOEFL iBT new scale** (1–6, Jan 2026) in profile test scores (`shared/src/profile.ts` `TEST_SCORE_RULES`) + matcher.
+- [ ] **Paid LLM tier** + consent copy matching the real provider (free tier may train on inputs).
+
+## P0 — code review findings (2026-12-13)
+
+Found by a full read of `backend/src`, `frontend/src` and `shared/src`. No Critical finding. Each item names
+the file to start in. Items marked **(S)** touch login, permissions or payments: they need written security
+criteria in the ticket first and a security-trained reviewer (security rules 3.1, 6.2).
+
+Wrong facts shown to students (product rules 2 and 3):
+- [x] **Roadmap kept old deadlines** (fixed 2026-12-14). The saved plan is compared with today's facts on every
+  read: a task whose fact changed gets `changedSincePlan`, the roadmap gets `isOutdated`, and a task's source
+  now carries the fact's own stale / conflict state. Nothing is rewritten until the student rebuilds.
+  `backend/src/modules/roadmap/engine.ts` (`diffAgainstLivePlan`), `roadmap.service.ts`; 5 unit + 1 e2e test.
+- [ ] **Re-verification can mark a changed page "verified".** The content-hash baseline is taken on the first job
+  run, not when the admin verified. `backend/src/modules/verification/source-check.service.ts`.
+- [ ] **Roadmap engine invents facts and attaches a source to them** (14-day default processing time, a fixed
+  document list, English-test timing). `backend/src/modules/roadmap/engine.ts`.
+- [ ] **Subject rule gives a false `meets`** through two-way substring matching ("Art" matches "Artificial
+  Intelligence"). `backend/src/modules/matching/matcher.ts` (`case 'subject'`).
+- [ ] **Parallel facts are resolved silently.** `appliesTo` on deadlines is ignored and duplicate English
+  requirements count as alternatives; no partial unique indexes. `matcher.ts`, `schema/catalog.ts`.
+- [ ] **Attestation rules have no source, no verification log and no transaction.**
+  `backend/src/modules/roadmap/attestation.service.ts` (`saveRule`).
+- [ ] Deadlines on `/matches` and `/roadmap` render without a source or stale/conflict marker.
+  `frontend/src/app/(student)/matches/page.tsx`, `roadmap/page.tsx`.
+- [ ] Programs in `needs_reverification` vanish from matches, shortlist and roadmap with no notice.
+
+Found in the click-through (2026-12-14):
+- [ ] A student who opens `/admin` gets the 404, but the admin navigation (Queue, Sources, …) is rendered
+  around it. `frontend/src/app/(admin)/layout.tsx`: render the nav only after the role check.
+- [ ] An admin who signs in lands on the student `/dashboard`; send `platform_admin` to `/admin`.
+- [ ] Copy: degree level option reads "Phd" (should be "PhD") in the program form; the profile English-test
+  card still says "once matching is available".
+- [ ] With `LLM_PROVIDER=fake` every document shows "This doesn't look like the type you chose"; make the fake
+  reading say it is a placeholder instead.
+- [ ] Once, the API and worker watchers recompiled about 13 times in 2 minutes with no file change, so the API
+  refused connections. Not reproduced; cause unknown. If it returns, run `nest start --watch` with
+  `TSC_WATCHFILE` diagnostics before guessing.
+- [ ] `pnpm run admin:create` deletes `backend/dist` under a running `dev:api` (see GOTCHAS). Build it to its
+  own folder.
+
+Security:
+- [ ] **(S) Production gates depend on `NODE_ENV`, which defaults to `development`.** With it unset the test
+  payment provider, the no-op malware scanner and the fake LLM are all active, so any student can grant
+  themselves the paid plan. Make `NODE_ENV` required and choose providers by factory.
+  `backend/src/config/env.ts`, `modules/billing/billing.module.ts`, `storage/storage.module.ts`.
+- [ ] **(S) No account lockout; the per-IP throttle does not work behind the BFF.** With `TRUST_PROXY_HOPS=0`
+  every user shares one bucket; with `1` the forwarded IP is client-controlled. Add a per-email failure
+  counter. `backend/src/modules/auth/`, `frontend/src/lib/api/client.ts`.
+- [ ] **(S) Only sign-in and sign-up are rate-limited.** `GET /matches` runs about 6 queries per program on a
+  pool of 10. Add a global throttle and batch the program loading.
+- [ ] **Upload can be swapped after verification.** The presigned PUT URL stays valid after `/complete`.
+  Copy to a final key or re-check the hash. `backend/src/modules/documents/documents.service.ts`.
+- [ ] **Malware scan only runs for analysed documents.** Scan in `completeUpload`.
+- [ ] **SSRF in source re-verification.** Redirects are followed without re-checking https or private
+  addresses, and the size cap is skipped for chunked bodies. `modules/verification/page-fetcher.ts`.
+- [ ] **No timeouts** on S3, Postgres, the frontend API `fetch` or the upload XHR (security rule 4.13).
+- [ ] **(S) Server actions do not check the role themselves**; they rely on the API. Call `requireRole` first.
+- [ ] No security headers (CSP, HSTS, frame-ancestors) in `frontend/next.config.ts` or the API.
+- [ ] **(S) Sign-up reveals registered emails** (`409 EMAIL_TAKEN`); fix together with D6 email.
+- [x] Sign-out did not clear the `__Host-` cookie in production (fixed 2026-12-13, with a test).
+
+Reliability:
+- [ ] A document can stay in `processing` forever when the enqueue or the last job attempt fails.
+- [ ] `singletonKey` does not dedupe on pg-boss 12 with the default queue policy, so jobs can run twice.
+- [ ] `source.reverify` is not idempotent across its two steps.
+- [ ] The "no probability" e2e check runs after `schema.parse`, which strips unknown keys; assert on the raw body.
+- [ ] Duplicate element ids across admin forms (`field-${name}`); use `useId()`.
+- [ ] Admin lists stop at 100 rows with no paging; failed task/shortlist saves show no error; no `error.tsx`.
+
+Dependencies and tooling:
+- [x] **cross-spawn 7.0.6** (dev only, through eslint) had one Critical and two High advisories on Windows.
+  Forced to 7.1.2 with `overrides` in `pnpm-workspace.yaml` (2026-12-13). `pnpm audit`: no Critical or High left.
+- [ ] `pnpm audit` still lists 3 Moderate advisories: minimatch 10.2.6 (through `@nestjs/cli` and
+  `eslint-config-next`, fixed in 11.0.8) and esbuild 0.18.20 (through `drizzle-kit`). Security rule 5.4 allows
+  90 days (until 2027-03-13). Both are dev tools only.
+- [x] Docker images in `docker-compose.yml` pinned by digest (2026-12-14). Update steps are in the file.
+- [ ] Before the repo goes to GitHub: CI workflow (secret scan, code scan, dependency audit, tests) and a
+  pull-request template with the security checklist.
+
+## P1 — to take money and go live
+- [ ] **D4 payment provider** for PKR: implement `PaymentProvider`, hosted checkout, signed webhook `POST /billing/webhook/:provider` → existing `markPaid`; failed/cancelled UI; refunds.
+- [ ] Validate the assessment price (placeholder Rs 5,000 via `ASSESSMENT_PRICE_MINOR`).
+- [ ] **D5 hosting** (web, API, worker) + managed Postgres with pgvector.
+- [ ] **D10 storage** provider/region, SSE-KMS, least-privilege IAM.
+- [ ] **D9 malware scanner** (production refuses `MALWARE_SCANNER=none`).
+- [ ] **D6 email**: verification + password reset; later task reminders.
+- [ ] Production hardening: secrets store, CSRF/rate-limit review, revoke update/delete on `audit_logs` for the app role.
+
+## P2 — gaps in what's built
+- [ ] Copy student-confirmed extraction values into the profile.
+- [ ] "Re-verified → back to active" action for programs in `needs_reverification`.
+- [ ] Per-section hashing for noisy source pages.
+- [ ] Dashboard summary (matches, roadmap progress, at-risk tasks).
+- [ ] Narrow agent that **drafts** requirement rules from text for admin approval (never decides verdicts).
+- [ ] Match history snapshots (only if analytics need it).
+
+## P3 — should-have features (PDF), after launch basics
+Scholarship finder · application tracker · grounded copilot (pgvector, citations required) ·
+CV / motivation-letter assistant · notifications · counselor/org dashboard (post-MVP).
+Check the PDF's do-not-build list before starting any of these.

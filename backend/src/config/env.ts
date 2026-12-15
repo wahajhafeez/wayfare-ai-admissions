@@ -1,0 +1,109 @@
+import { existsSync } from 'node:fs';
+import { z } from 'zod';
+
+export const ENV = Symbol('ENV');
+
+const envSchema = z
+  .object({
+    NODE_ENV: z
+      .enum(['development', 'test', 'production'])
+      .default('development'),
+    PORT: z.coerce.number().int().positive().default(4000),
+    DATABASE_URL: z
+      .string()
+      .startsWith('postgres', { message: 'must be a postgres:// URL' }),
+    SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
+    /** Per-IP limit for sign-in and sign-up. Behind the Next.js BFF this relies on TRUST_PROXY_HOPS. */
+    AUTH_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(20),
+    /** Number of reverse-proxy hops in front of the API (Next.js server counts as one). 0 = trust none. */
+    TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
+
+    /** Private bucket for student documents. In production: SSE-KMS default encryption + block public access. */
+    S3_BUCKET: z.string().min(3),
+    S3_REGION: z.string().default('eu-central-1'),
+    /** Set for MinIO/other S3-compatible storage; leave unset for AWS S3. */
+    S3_ENDPOINT: z.url().optional(),
+    /** Leave unset on AWS to use the default credential chain (IAM role). */
+    S3_ACCESS_KEY_ID: z.string().optional(),
+    S3_SECRET_ACCESS_KEY: z.string().optional(),
+
+    /**
+     * AI layer (T4). `fake` needs no key and returns low-confidence readings, so the whole flow works
+     * locally without an LLM. One provider at a time, behind the LlmClient port (ADR-013).
+     */
+    LLM_PROVIDER: z.enum(['gemini', 'fake']).default('fake'),
+    LLM_MODEL: z.string().min(1).default('gemini-3.5-flash'),
+    LLM_API_KEY: z.string().optional(),
+    /** Per-call timeout for the LLM provider. */
+    LLM_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(1000)
+      .max(300_000)
+      .default(90_000),
+
+    /** Malware scan before a document is analysed (D9). `none` is refused in production. */
+    MALWARE_SCANNER: z.enum(['none']).default('none'),
+
+    /**
+     * Payments (T10). `dev` is an in-app test checkout — no money moves — and is refused in
+     * production. The real Pakistani provider (D4) is added as another value behind PaymentProvider.
+     */
+    PAYMENT_PROVIDER: z.enum(['dev']).default('dev'),
+    /** One-time assessment price in minor units. Placeholder until pricing is validated (PDF §15). */
+    ASSESSMENT_PRICE_MINOR: z.coerce.number().int().min(0).default(500_000),
+    ASSESSMENT_CURRENCY: z
+      .string()
+      .regex(/^[A-Z]{3}$/)
+      .default('PKR'),
+  })
+  .superRefine((env, ctx) => {
+    if (env.LLM_PROVIDER === 'gemini' && !env.LLM_API_KEY) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['LLM_API_KEY'],
+        message:
+          'is required when LLM_PROVIDER=gemini (create one at https://aistudio.google.com)',
+      });
+    }
+    if (env.NODE_ENV === 'production' && env.MALWARE_SCANNER === 'none') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['MALWARE_SCANNER'],
+        message:
+          'must be a real scanner in production — uploaded documents are analysed (D9)',
+      });
+    }
+    if (env.NODE_ENV === 'production' && env.PAYMENT_PROVIDER === 'dev') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['PAYMENT_PROVIDER'],
+        message:
+          'dev is a test checkout — choose the real provider in production (D4)',
+      });
+    }
+    if (env.NODE_ENV === 'production' && env.LLM_PROVIDER === 'fake') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['LLM_PROVIDER'],
+        message: 'fake is for development only',
+      });
+    }
+  });
+
+export type Env = z.infer<typeof envSchema>;
+
+export function parseEnv(source: Record<string, string | undefined>): Env {
+  const result = envSchema.safeParse(source);
+  if (!result.success) {
+    throw new Error(
+      `Invalid environment configuration:\n${z.prettifyError(result.error)}`,
+    );
+  }
+  return result.data;
+}
+
+/** Loads backend/.env into process.env when present (Node >= 22 built-in, no dotenv). */
+export function loadEnvFile(path = '.env'): void {
+  if (existsSync(path)) process.loadEnvFile(path);
+}

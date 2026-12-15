@@ -1,0 +1,355 @@
+import {
+  createUploadResponseSchema,
+  documentListResponseSchema,
+  profileResponseSchema,
+} from '@wayfare/shared';
+import { and, eq } from 'drizzle-orm';
+import request from 'supertest';
+import { auditLogs, documents, users } from '../src/database/schema/index.js';
+import { signUpStudent } from './factories/users.js';
+import { createTestApp, type TestApp } from './helpers/test-app.js';
+
+const PDF = new TextEncoder().encode(
+  '%PDF-1.7\n1 0 obj << >> endobj\ntrailer\n%%EOF\n',
+);
+const PNG = new Uint8Array([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13,
+]);
+const HTML = new TextEncoder().encode('<html><script>alert(1)</script></html>');
+
+const passport = (bytes: Uint8Array, contentType = 'application/pdf') => ({
+  type: 'passport',
+  fileName: 'passport.pdf',
+  contentType,
+  sizeBytes: bytes.byteLength,
+});
+
+describe('Documents (e2e)', () => {
+  let t: TestApp;
+  const http = () => request(t.app.getHttpServer());
+  const D = '/api/v1/documents';
+
+  /** Full happy path: ask for a signed URL, "PUT" the bytes, then complete. */
+  const upload = async (
+    auth: string,
+    body: Record<string, unknown>,
+    bytes: Uint8Array,
+  ) => {
+    const created = createUploadResponseSchema.parse(
+      (await http().post(D).set('Authorization', auth).send(body).expect(201))
+        .body,
+    );
+    const key = t.storage.presignedPuts.at(-1)!.key;
+    t.storage.simulateUpload(key, bytes);
+    return {
+      id: created.document.id,
+      key,
+      complete: () =>
+        http()
+          .post(`${D}/${created.document.id}/complete`)
+          .set('Authorization', auth),
+    };
+  };
+
+  beforeEach(async () => {
+    t = await createTestApp();
+  });
+  afterEach(() => t.close());
+
+  it('requires a session and the student role', async () => {
+    await http().get(D).expect(401);
+    const { user, auth } = await signUpStudent(t.app);
+    await t.db
+      .update(users)
+      .set({ role: 'platform_admin' })
+      .where(eq(users.id, user.id));
+    await http().get(D).set('Authorization', auth).expect(403);
+  });
+
+  it('issues a signed upload with a server-generated key and the declared size', async () => {
+    const { auth } = await signUpStudent(t.app);
+    const res = await http()
+      .post(D)
+      .set('Authorization', auth)
+      .send({ ...passport(PDF), fileName: '../../evil.pdf' })
+      .expect(201);
+    const body = createUploadResponseSchema.parse(res.body);
+    expect(body.document).toMatchObject({
+      status: 'pending_upload',
+      fileName: 'evil.pdf',
+      type: 'passport',
+    });
+    expect(body.upload.headers).toEqual({ 'content-type': 'application/pdf' });
+    const put = t.storage.presignedPuts.at(-1)!;
+    expect(put.key).toMatch(/^documents\/[0-9a-f-]{36}\/[0-9a-f-]{36}$/);
+    expect(put.key).not.toContain('evil');
+    expect(put.contentLength).toBe(PDF.byteLength);
+  });
+
+  it('rejects disallowed types and sizes before issuing a URL', async () => {
+    const { auth } = await signUpStudent(t.app);
+    await http()
+      .post(D)
+      .set('Authorization', auth)
+      .send(passport(PDF, 'text/html'))
+      .expect(400);
+    await http()
+      .post(D)
+      .set('Authorization', auth)
+      .send({ ...passport(PDF), sizeBytes: 11 * 1024 * 1024 })
+      .expect(400);
+    expect(t.storage.presignedPuts).toHaveLength(0);
+  });
+
+  it('completes a verified upload: stores sha256, lists it, offers a download, audits it', async () => {
+    const { user, auth } = await signUpStudent(t.app);
+    const u = await upload(auth, passport(PDF), PDF);
+
+    await http()
+      .get(D)
+      .set('Authorization', auth)
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body.documents).toHaveLength(0); // pending uploads aren't listed
+      });
+
+    const done = await u.complete().expect(200);
+    expect(done.body).toMatchObject({
+      status: 'uploaded',
+      contentType: 'application/pdf',
+    });
+    const [row] = await t.db
+      .select()
+      .from(documents)
+      .where(eq(documents.id, u.id));
+    expect(row?.sha256).toMatch(/^[0-9a-f]{64}$/);
+
+    await u.complete().expect(200); // idempotent
+
+    const list = documentListResponseSchema.parse(
+      (await http().get(D).set('Authorization', auth).expect(200)).body,
+    );
+    expect(list.documents.map((d) => d.id)).toEqual([u.id]);
+
+    const dl = await http()
+      .get(`${D}/${u.id}/download-url`)
+      .set('Authorization', auth)
+      .expect(200);
+    expect(dl.body.url).toContain('download=1');
+
+    const actions = (
+      await t.db
+        .select()
+        .from(auditLogs)
+        .where(eq(auditLogs.actorUserId, user.id))
+    ).map((a) => a.action);
+    expect(actions).toEqual(
+      expect.arrayContaining([
+        'document.upload_started',
+        'document.uploaded',
+        'document.downloaded',
+      ]),
+    );
+  });
+
+  it('trusts the bytes, not the label: a PNG declared as JPEG is stored as PNG', async () => {
+    const { auth } = await signUpStudent(t.app);
+    const u = await upload(
+      auth,
+      { ...passport(PNG, 'image/jpeg'), fileName: 'scan.jpg' },
+      PNG,
+    );
+    const res = await u.complete().expect(200);
+    expect(res.body.contentType).toBe('image/png');
+  });
+
+  it('rejects a disguised file and deletes it from storage', async () => {
+    const { auth } = await signUpStudent(t.app);
+    const u = await upload(auth, passport(HTML), HTML);
+    const res = await u.complete().expect(422);
+    expect(res.body.error.code).toBe('UNSUPPORTED_FILE');
+    expect(t.storage.objects.has(u.key)).toBe(false);
+    const [row] = await t.db
+      .select()
+      .from(documents)
+      .where(eq(documents.id, u.id));
+    expect(row?.status).toBe('rejected');
+    await http()
+      .get(`${D}/${u.id}/download-url`)
+      .set('Authorization', auth)
+      .expect(404);
+  });
+
+  it('rejects a size mismatch and reports a missing upload', async () => {
+    const { auth } = await signUpStudent(t.app);
+    const created = await http()
+      .post(D)
+      .set('Authorization', auth)
+      .send(passport(PDF))
+      .expect(201);
+    const missing = await http()
+      .post(`${D}/${created.body.document.id}/complete`)
+      .set('Authorization', auth)
+      .expect(409);
+    expect(missing.body.error.code).toBe('UPLOAD_INCOMPLETE');
+
+    const u = await upload(
+      auth,
+      { ...passport(PDF), sizeBytes: PDF.byteLength + 5 },
+      PDF,
+    );
+    await u.complete().expect(422);
+  });
+
+  it('keeps every document private to its owner', async () => {
+    const owner = await signUpStudent(t.app);
+    const other = await signUpStudent(t.app);
+    const u = await upload(owner.auth, passport(PDF), PDF);
+    await u.complete().expect(200);
+
+    await http()
+      .get(`${D}/${u.id}`)
+      .set('Authorization', other.auth)
+      .expect(404);
+    await http()
+      .get(`${D}/${u.id}/download-url`)
+      .set('Authorization', other.auth)
+      .expect(404);
+    await http()
+      .post(`${D}/${u.id}/complete`)
+      .set('Authorization', other.auth)
+      .expect(404);
+    await http()
+      .delete(`${D}/${u.id}`)
+      .set('Authorization', other.auth)
+      .expect(404);
+    expect(t.storage.objects.has(u.key)).toBe(true);
+  });
+
+  it('only links to the caller’s own qualifications', async () => {
+    const owner = await signUpStudent(t.app);
+    const other = await signUpStudent(t.app);
+    const record = await http()
+      .post('/api/v1/profiles/me/education-records')
+      .set('Authorization', owner.auth)
+      .send({
+        level: 'matric',
+        status: 'completed',
+        institution: 'X',
+        awardingBody: 'BISE Lahore',
+        gradingScheme: 'division',
+        division: 'first',
+        completionYear: 2016,
+      })
+      .expect(201);
+    const body = {
+      type: 'transcript',
+      educationRecordId: record.body.id,
+      fileName: 't.pdf',
+      contentType: 'application/pdf',
+      sizeBytes: 100,
+    };
+    await http()
+      .post(D)
+      .set('Authorization', other.auth)
+      .send(body)
+      .expect(404);
+    await http()
+      .post(D)
+      .set('Authorization', owner.auth)
+      .send(body)
+      .expect(201);
+  });
+
+  it('delete removes the file now and keeps an audit trail', async () => {
+    const { user, auth } = await signUpStudent(t.app);
+    const u = await upload(auth, passport(PDF), PDF);
+    await u.complete().expect(200);
+    await http().delete(`${D}/${u.id}`).set('Authorization', auth).expect(204);
+
+    expect(t.storage.objects.has(u.key)).toBe(false);
+    await http().get(`${D}/${u.id}`).set('Authorization', auth).expect(404);
+    const [row] = await t.db
+      .select()
+      .from(documents)
+      .where(eq(documents.id, u.id));
+    expect(row?.deletedAt).toBeInstanceOf(Date);
+    const deleted = await t.db
+      .select()
+      .from(auditLogs)
+      .where(
+        and(
+          eq(auditLogs.actorUserId, user.id),
+          eq(auditLogs.action, 'document.deleted'),
+        ),
+      );
+    expect(deleted).toHaveLength(1);
+  });
+
+  it('feeds documents into profile completeness', async () => {
+    const { auth } = await signUpStudent(t.app);
+    const record = await http()
+      .post('/api/v1/profiles/me/education-records')
+      .set('Authorization', auth)
+      .send({
+        level: 'matric',
+        status: 'completed',
+        institution: 'X',
+        awardingBody: 'BISE Lahore',
+        gradingScheme: 'division',
+        division: 'first',
+        completionYear: 2016,
+      })
+      .expect(201);
+
+    const before = profileResponseSchema.parse(
+      (await http().get('/api/v1/profiles/me').set('Authorization', auth)).body,
+    );
+    const transcript = await upload(
+      auth,
+      {
+        type: 'transcript',
+        educationRecordId: record.body.id,
+        fileName: 'm.pdf',
+        contentType: 'application/pdf',
+        sizeBytes: PDF.byteLength,
+      },
+      PDF,
+    );
+    await transcript.complete().expect(200);
+    await (await upload(auth, passport(PDF), PDF)).complete().expect(200);
+    const after = profileResponseSchema.parse(
+      (await http().get('/api/v1/profiles/me').set('Authorization', auth)).body,
+    );
+
+    const doneIn = (c: typeof before) =>
+      Object.fromEntries(c.completeness.items.map((i) => [i.key, i.done]));
+    expect(doneIn(before)).toMatchObject({
+      academic_documents: false,
+      passport_document: false,
+    });
+    expect(doneIn(after)).toMatchObject({
+      academic_documents: true,
+      passport_document: true,
+    });
+    expect(after.completeness.percent).toBeGreaterThan(
+      before.completeness.percent,
+    );
+  });
+
+  it('caps documents per student', async () => {
+    const { auth } = await signUpStudent(t.app);
+    for (let i = 0; i < 30; i++)
+      await http()
+        .post(D)
+        .set('Authorization', auth)
+        .send(passport(PDF))
+        .expect(201);
+    const res = await http()
+      .post(D)
+      .set('Authorization', auth)
+      .send(passport(PDF))
+      .expect(409);
+    expect(res.body.error.code).toBe('LIMIT_REACHED');
+  });
+});

@@ -1,0 +1,24 @@
+# pnpm settings (pnpm 12). Wayfare is one workspace with three packages.
+packages:
+  - shared
+  - backend
+  - frontend
+
+# Dependency build scripts are blocked unless listed here.
+# `false` = reviewed and never run (security rule 5.3). Do not set anything to `true` without a review.
+allowBuilds:
+  # Ships its binary as an optional per-platform package; the postinstall only re-checks it.
+  esbuild: false
+  # Pulled in by @google/genai. Its postinstall only prints a version-scheme notice.
+  protobufjs: false
+
+# Forced versions for transitive packages with a known vulnerability (security rule 5.4).
+# Remove an entry once the parent package asks for a fixed version by itself.
+overrides:
+  # 7.0.6 (via eslint, dev only): GHSA-ghv9-86vm-4v8m (Critical), GHSA-m6qr-m48x-3xhh and
+  # GHSA-w3gc-668g-rf8f (High), Windows command injection. Fixed in 7.1.2. Approved 2026-12-13.
+  "cross-spawn@7": 7.1.2
+
+# Exact versions only (security rule 5.5), and refuse the wrong Node version.
+savePrefix: ""
+engineStrict: true

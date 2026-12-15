@@ -1,0 +1,213 @@
+import { Inject, Injectable } from '@nestjs/common';
+import type { CreateUploadData, DocumentStatus } from '@wayfare/shared';
+import { and, count, desc, eq, isNull, lt, notInArray } from 'drizzle-orm';
+import { DB, type Database } from '../../database/database.module.js';
+import {
+  documentExtractions,
+  documents,
+  type DocumentExtractionRow,
+  type DocumentRow,
+} from '../../database/schema/index.js';
+
+type Tx = Pick<Database, 'insert' | 'update'>;
+
+const HIDDEN: DocumentStatus[] = ['pending_upload', 'rejected'];
+
+@Injectable()
+export class DocumentsRepository {
+  constructor(@Inject(DB) private readonly db: Database) {}
+
+  async insertPending(values: {
+    id: string;
+    profileId: string;
+    storageKey: string;
+    data: CreateUploadData;
+  }): Promise<DocumentRow> {
+    const { data } = values;
+    const [row] = await this.db
+      .insert(documents)
+      .values({
+        id: values.id,
+        profileId: values.profileId,
+        storageKey: values.storageKey,
+        type: data.type,
+        educationRecordId: data.educationRecordId ?? null,
+        testScoreId: data.testScoreId ?? null,
+        originalFileName: data.fileName,
+        contentType: data.contentType,
+        sizeBytes: data.sizeBytes,
+      })
+      .returning();
+    if (!row) throw new Error('Insert into documents returned no row');
+    return row;
+  }
+
+  /** Any non-deleted document of this profile, whatever its status. */
+  async findOwned(
+    profileId: string,
+    id: string,
+  ): Promise<DocumentRow | undefined> {
+    const [row] = await this.db
+      .select()
+      .from(documents)
+      .where(
+        and(
+          eq(documents.id, id),
+          eq(documents.profileId, profileId),
+          isNull(documents.deletedAt),
+        ),
+      )
+      .limit(1);
+    return row;
+  }
+
+  /** Documents the student sees: uploaded or further along, newest first. */
+  listVisible(profileId: string): Promise<DocumentRow[]> {
+    return this.db
+      .select()
+      .from(documents)
+      .where(
+        and(
+          eq(documents.profileId, profileId),
+          isNull(documents.deletedAt),
+          notInArray(documents.status, HIDDEN),
+        ),
+      )
+      .orderBy(desc(documents.createdAt));
+  }
+
+  /** Counts toward the per-student cap: everything not deleted or rejected. */
+  async countActive(profileId: string): Promise<number> {
+    const [row] = await this.db
+      .select({ n: count() })
+      .from(documents)
+      .where(
+        and(
+          eq(documents.profileId, profileId),
+          isNull(documents.deletedAt),
+          notInArray(documents.status, ['rejected']),
+        ),
+      );
+    return row?.n ?? 0;
+  }
+
+  /** Uploads started but never completed before `olderThan`. */
+  listStalePending(profileId: string, olderThan: Date): Promise<DocumentRow[]> {
+    return this.db
+      .select()
+      .from(documents)
+      .where(
+        and(
+          eq(documents.profileId, profileId),
+          eq(documents.status, 'pending_upload'),
+          isNull(documents.deletedAt),
+          lt(documents.createdAt, olderThan),
+        ),
+      );
+  }
+
+  /** Any non-deleted document, no owner scope. Only for background jobs acting on the system's behalf. */
+  async findById(id: string): Promise<DocumentRow | undefined> {
+    const [row] = await this.db
+      .select()
+      .from(documents)
+      .where(and(eq(documents.id, id), isNull(documents.deletedAt)))
+      .limit(1);
+    return row;
+  }
+
+  /** Abandoned uploads across all students (maintenance job), oldest first. */
+  listAllStalePending(olderThan: Date, limit: number): Promise<DocumentRow[]> {
+    return this.db
+      .select()
+      .from(documents)
+      .where(
+        and(
+          eq(documents.status, 'pending_upload'),
+          isNull(documents.deletedAt),
+          lt(documents.createdAt, olderThan),
+        ),
+      )
+      .orderBy(documents.createdAt)
+      .limit(limit);
+  }
+
+  async update(
+    id: string,
+    values: Partial<
+      Pick<
+        DocumentRow,
+        | 'status'
+        | 'sha256'
+        | 'uploadedAt'
+        | 'contentType'
+        | 'rejectionReason'
+        | 'deletedAt'
+        | 'analysisConsentedAt'
+      >
+    >,
+    tx: Tx = this.db,
+  ): Promise<DocumentRow> {
+    const [row] = await tx
+      .update(documents)
+      .set(values)
+      .where(eq(documents.id, id))
+      .returning();
+    if (!row) throw new Error(`Document ${id} vanished during update`);
+    return row;
+  }
+
+  /** The current (newest) reading of a document. */
+  async latestExtraction(
+    documentId: string,
+  ): Promise<DocumentExtractionRow | undefined> {
+    const [row] = await this.db
+      .select()
+      .from(documentExtractions)
+      .where(eq(documentExtractions.documentId, documentId))
+      .orderBy(desc(documentExtractions.createdAt))
+      .limit(1);
+    return row;
+  }
+
+  async insertExtraction(
+    values: typeof documentExtractions.$inferInsert,
+    tx: Tx = this.db,
+  ): Promise<DocumentExtractionRow> {
+    const [row] = await tx
+      .insert(documentExtractions)
+      .values(values)
+      .returning();
+    if (!row)
+      throw new Error('Insert into document_extractions returned no row');
+    return row;
+  }
+
+  async updateExtraction(
+    id: string,
+    values: Partial<
+      Pick<
+        DocumentExtractionRow,
+        | 'fields'
+        | 'needsReview'
+        | 'overallConfidence'
+        | 'reviewedAt'
+        | 'reviewedByUserId'
+      >
+    >,
+    tx: Tx = this.db,
+  ): Promise<DocumentExtractionRow> {
+    const [row] = await tx
+      .update(documentExtractions)
+      .set(values)
+      .where(eq(documentExtractions.id, id))
+      .returning();
+    if (!row) throw new Error(`Extraction ${id} vanished during update`);
+    return row;
+  }
+
+  /** Runs `work` in one transaction (extraction + document status change together). */
+  transaction<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
+    return this.db.transaction((tx) => work(tx));
+  }
+}

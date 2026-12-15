@@ -1,0 +1,36 @@
+{
+  "name": "wayfare",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Wayfare — AI Admissions OS for Pakistani students applying to Europe",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "pnpm --filter @wayfare/shared run build && pnpm --filter @wayfare/backend run build && pnpm --filter @wayfare/frontend run build",
+    "build:shared": "pnpm --filter @wayfare/shared run build",
+    "dev:api": "pnpm --filter @wayfare/backend run start:dev",
+    "dev:web": "pnpm --filter @wayfare/frontend run dev",
+    "dev:worker": "pnpm --filter @wayfare/backend run start:worker:dev",
+    "dev:shared": "pnpm --filter @wayfare/shared run dev",
+    "lint": "pnpm -r --if-present run lint",
+    "typecheck": "pnpm -r --if-present run typecheck",
+    "test": "pnpm -r --if-present run test",
+    "test:e2e": "pnpm --filter @wayfare/backend run test:e2e",
+    "db:up": "docker compose up -d --remove-orphans && node scripts/create-bucket.mjs",
+    "db:down": "docker compose down",
+    "db:migrate": "pnpm --filter @wayfare/backend run db:migrate",
+    "admin:create": "pnpm --filter @wayfare/backend run admin:create",
+    "llm:check": "pnpm --filter @wayfare/backend run llm:check",
+    "doctor": "node scripts/doctor.mjs",
+    "setup": "node scripts/setup.mjs",
+    "check:hidden-code": "bash scripts/check-hidden-code.sh"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "4.1.12",
+    "typescript": "6.0.3",
+    "vite": "8.3.5",
+    "vitest": "4.1.12"
+  },
+  "packageManager": "pnpm@12.23.0"
+}

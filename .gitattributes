@@ -1,0 +1,6 @@
+# Keep LF everywhere so Prettier, EditorConfig and the hooks agree on every machine.
+* text=auto eol=lf
+*.ico binary
+*.png binary
+*.jpg binary
+*.pdf binary

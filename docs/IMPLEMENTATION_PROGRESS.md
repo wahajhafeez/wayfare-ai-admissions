@@ -1,0 +1,306 @@
+# Wayfare — Implementation Progress
+
+Last updated: **2026-12-14** · Phase 1 (Pakistan → Europe MVP) · **All 10 tickets built.** Next: verified data entry + Phase 2 list (`docs/PHASE_2_BACKLOG.md`)
+
+Legend: ✅ done · 🟡 in progress · ⬜ not started · ⛔ blocked
+
+## T0 — Project setup ✅ (2026-11-03)
+- Monorepo with a pnpm workspace: `frontend` (Next.js 16.4, React 19, Tailwind v4), `backend`
+  (NestJS 12, ESM, Vitest, oxlint), `shared` (`@wayfare/shared`, zod 4).
+- Backend `/api/v1` prefix, `GET /health`; shared `MatchVerdict` + `Confidence` contracts.
+- Frontend design tokens (PDF §9) and fonts; local infra via `docker-compose.yml`.
+- Claude config (`.claude/`: CLAUDE.md, settings.json, 11 skills) and `docs/`.
+
+## T1 — Auth + RBAC scaffold ✅ (2026-11-04)
+Decision D1 → ADR-006: API-owned DB sessions, opaque bearer tokens, web stores token in an httpOnly cookie.
+
+- **Schema/migration:** `0000_enable_pgvector`, `0001_t01_auth` — `users`, `sessions`, `audit_logs`, `user_role` enum.
+- **API:** `POST /auth/sign-up`, `POST /auth/sign-in`, `POST /auth/sign-out`, `GET /auth/me`.
+  Global `SessionGuard` (secure by default, `@Public()` to opt out) → global `RolesGuard` (`@Roles()`).
+  argon2id hashing, SHA-256-hashed tokens, timing-equalized sign-in, per-IP rate limit on sign-in/up,
+  audit rows for sign-up / sign-in / failed sign-in / sign-out / role grants.
+- **Cross-cutting:** zod-validated env (`config/env.ts`, `.env` loaded natively), Drizzle + `pg`
+  pool, error envelope filter, `ZodValidationPipe`, `x-request-id`, shared `configureApp()` used by
+  `main.ts` and tests, `admin:create` CLI to create/promote a `platform_admin`.
+- **UI:** `/sign-up`, `/sign-in` (Server Actions + `useActionState`, accessible fields, inline
+  errors), `/dashboard` (session read inside `<Suspense>`, sign-out), `/admin` (platform_admin
+  only; 404 for others). Primitives: `Button`, `TextField`, `FormAlert`. Server-only API client
+  parses every response with shared schemas.
+- **Tests:** shared 5 · backend unit 11 · backend e2e 14 (PGlite, real migrations: sign-up, duplicate
+  email, validation, role injection ignored, sign-in, identical 401s, me, sign-out revocation,
+  expired session, deleted user, RBAC 403, rate limit 429) · frontend 4. All green; typecheck,
+  lint and production builds pass.
+- **Smoke-tested live** (built API + `next start` + Postgres-wire PGlite): sign-up → me → bad password →
+  dashboard redirect without cookie → dashboard with cookie → admin hidden from student → promote
+  via CLI → admin visible → sign-out → token rejected.
+
+**Deferred / follow-ups**
+- Email verification and password reset → **T1b**, after D6 (email provider). `email_verified_at` exists already.
+- Expired-session cleanup job → with the queue in T4.
+- Production: set `TRUST_PROXY_HOPS` and make sure the platform in front of Next.js sets
+  `X-Forwarded-For`, or per-IP rate limiting collapses to one bucket. Note: Pakistani mobile
+  carriers use carrier-grade NAT, so watch for false 429s and tune `AUTH_RATE_LIMIT_PER_MINUTE`.
+- Role-gated pages render 404 UI but return HTTP 200 (the check runs inside a streamed boundary).
+  No content leaks; revisit if a true 404 status matters.
+- Add a CI job running e2e against real Postgres (docker) before first deploy (ADR-007).
+
+## T2 — Student profile schema + UI ✅ (2026-11-04)
+- **Schema/migration:** `0002_t02_profile` — `profiles`, `education_records`, `test_scores` + 8 enums;
+  checks for grade ≤ scale, month range, overall-only-when-taken.
+- **Grades (ADR-008):** stored exactly as on the student's documents — `cgpa` (value/scale),
+  `percentage`, `marks` (obtained/total, as Pakistani boards report), `division`, `letter_grades`
+  (per subject). No conversion anywhere.
+- **API:** `GET/PUT /profiles/me`, `POST/PUT/DELETE /profiles/me/education-records[/:id]`,
+  `POST/PUT/DELETE /profiles/me/test-scores[/:id]`. Student role only; every query scoped to the
+  caller's profile (other students' ids → 404); limits 10 qualifications / 5 tests.
+- **Completeness (ADR-009):** pure `computeCompleteness()` — plans, secondary, higher secondary,
+  prerequisite degree (master/PhD only), English test (taken or booked). Returned with every profile read.
+- **UI:** `/profile` with completeness card (links to missing sections), study-plans form
+  (DE/NL first; other countries recorded as demand with a "no verified data yet" note), education
+  list + add/edit form that adapts to level and grading scheme, English test list + form; student
+  nav; dashboard shows % and the next missing item. Primitives: `SelectField`, `ProgressBar`, `StatusTag`.
+- **Tests:** shared 15 · backend unit 16 · backend e2e 24 · frontend 8 — all green; typecheck, lint, builds pass.
+- **Smoke-tested live:** plans form submitted as a no-JS browser POST through the real Server
+  Action → saved via API; invalid submit left data unchanged; profile page renders grades as
+  stated; completeness 0% → 60%; dashboard shows next item.
+
+**Follow-ups**
+- `awarding_body` is free text; normalize to a board list when the attestation rules engine needs it (T8).
+- Course-level transcript detail (credits per subject) will come from Document Analysis (T4), not manual entry.
+- Destination list includes non-MVP countries as demand signal — revisit once D7 is decided.
+
+## T3 — Document upload + storage ✅ (2026-11-17)
+- **Schema/migration:** `0003_t03_documents` — `documents` (+ `document_type`, `document_status`
+  enums), optional links to a qualification or English test, soft delete.
+- **Storage (ADR-010):** `ObjectStorage` port; S3 adapter for MinIO/AWS; browser uploads directly
+  on a 10-min signed PUT; the API verifies size + magic bytes on completion, stores sha256 and the
+  detected type, deletes anything else. Downloads are 5-min signed GETs, always `attachment`.
+  Fixed the AWS SDK default-checksum problem that would have broken every presigned upload.
+- **API:** `POST /documents`, `POST /documents/:id/complete`, `GET /documents[/:id]`,
+  `GET /documents/:id/download-url`, `DELETE /documents/:id`. Student only, owner-scoped (404
+  otherwise), 30-document cap, stale pending uploads discarded, every upload/download/delete audited.
+- **Completeness:** + `academic_documents`, `english_test_report` (once a test is taken), `passport_document`.
+- **UI:** `/documents` — upload form (type, which qualification/test, file pre-check, progress bar,
+  "checking file" step), list with status tags, download link (route handler → signed URL), delete.
+  Nav link; completeness and dashboard "next step" now link to where each item is fixed.
+- **Local infra:** `pnpm run db:up` starts MinIO and creates the private bucket (`scripts/create-bucket.mjs`; was `minio-init` until 2026-11-17).
+- **Tests:** shared 18 · backend unit 21 · backend e2e 36 (12 new: roles, signed upload, type/size
+  limits, verified completion + sha256, bytes-over-label, disguised file rejected and deleted, size
+  mismatch, missing upload, ownership, linking only own records, delete + audit, completeness, cap)
+  · frontend 11. All green; typecheck, lint, builds pass.
+- **Smoke-tested live** (built API + `next start` + PGlite + s3rver): signed PUT → complete → listed on
+  `/documents` with its qualification → download link returns the identical file → HTML disguised as
+  PDF rejected and removed from the bucket → completeness updated → delete via the page form removes
+  row and object → full audit trail.
+
+**Follow-ups**
+- Malware scanning (D9) before T4 processes real files; storage provider/region (D10) before deploy.
+- HEIC photos from iPhones aren't accepted yet (students get a clear message); consider server-side conversion later.
+- s3rver (used in the smoke test) doesn't enforce presigned signatures, so S3's rejection of
+  tampered PUTs wasn't observed here; the API's own size/byte checks cover it regardless.
+- A scheduled cleanup for abandoned uploads arrives with the job queue (T4); today it runs on the next upload.
+
+## T4 — Document Analysis Agent v1 ✅ (2026-11-23)
+Decisions: D2 → Gemini API (`gemini-3.5-flash`, free tier for development) behind `LlmClient` (ADR-013); D3 → no
+separate OCR, the model reads PDFs and scans directly; D9 → `MalwareScanner` port, no-op in development, **refused in
+production** by env validation until a real scanner exists. Jobs: pg-boss + `worker.ts` (ADR-014).
+
+- **Schema/migration:** `0004_t04_document_analysis` — `document_extractions` (one row per run; fields jsonb with
+  per-field confidence and evidence; model, prompt version, tokens, latency; reviewer) + `confidence` enum +
+  `documents.analysis_consented_at`.
+- **Queue + worker:** `QueueModule.forRoot('api' | 'worker')`, `JobQueue` port, jobs `document.analyze` (3 retries,
+  backoff) and `maintenance.cleanup` (cron every 15 min: expired sessions + abandoned uploads). `pnpm run dev:worker`.
+- **AI layer:** `src/ai/` — `LlmClient` port, `GeminiLlmClient` (structured JSON output, transient vs permanent
+  errors), `FakeLlmClient` (tests; `LLM_PROVIDER=fake` for local use without a key). Document Analysis Agent:
+  versioned prompt (`document-analysis/2026-11-23.1`), loose model schema → deterministic validation (formats, grade ≤
+  scale, CGPA scale, percentage ≤ 100, IELTS/TOEFL/PTE/Duolingo bands, dates, missing required fields, type
+  mismatch, unreadable) → low confidence = `needs_review`. One repair retry on malformed output. Document text is
+  treated as data (prompt-injection rule + validation). Passport/CNIC numbers are never extracted.
+- **API:** `POST /documents/:id/analyze` (consent required, 202, idempotent while queued, 20/day per student),
+  `GET /documents/:id/extraction`, `PATCH /documents/:id/extraction` (confirm/correct fields). Audit:
+  `document.analysis_requested`, `document.analyzed`, `document.analysis_failed`, `document.extraction_reviewed` —
+  metadata only, never field values.
+- **UI:** `/documents/[id]` — consent form, "being read" with auto-refresh, "What Wayfare read" (confidence per value,
+  inline confirm/correct for low confidence, type-mismatch warning, read again). List links: Read with AI / Review
+  reading / View reading.
+- **Tests:** shared 18 · backend unit 48 · backend e2e 48 · frontend 14 — all green; typecheck, lint, builds pass.
+  Fixtures: clean, blurry, wrong type, malformed twice, injected instructions, IELTS bands, transient errors.
+- **Smoke-tested live** (Postgres 16 + s3rver, built API + worker + `next dev`): sign-up → signed PUT → complete →
+  analyze without consent 400 → with consent 202 → worker picked the pg-boss job → reading stored (`needs_review` with
+  the fake provider) → pages render consent, reading and confirm states. pg-boss queues and the cron were created.
+
+**Follow-ups**
+- ~~Run `pnpm run llm:check` with a real Gemini key and read SAMPLE documents end to end~~ — done 2026-11-25.
+- Free tier: Google may use submitted content — only synthetic documents until a paid provider is chosen (before launch).
+- Real malware scanner (ClamAV adapter) before the first deploy (D9).
+- Copy extracted values into the profile (education records, test scores) after the student confirms — not built;
+  today the reading is shown and confirmed only.
+- Name check passport ↔ transcripts (prototype row "Name matches passport") — later.
+
+## T5 — Country/University/Program schema + admin CRUD ✅ (2026-11-25)
+Decisions: **D7 → Germany + Netherlands only.** `sources` table pulled forward from T6 (ADR-015). No catalog data
+seeded: facts enter only through the admin tool with a source an admin checked (research tasks below).
+
+- **Schema/migration:** `0005_t05_catalog` — `sources` (unique https URL, type by priority, confidence, status,
+  `last_verified_at`, `next_verification_due` > verified, indexed) and the catalog: `countries` (seeded DE, NL),
+  `application_portals` 🔗, `universities`, `programs` 🔗, `requirements` 🔗, `language_requirements` 🔗, `deadlines` 🔗.
+  Every fact cites a source `on delete restrict`; money in integer minor units; nothing deleted (status / `retired_at`).
+- **API (platform_admin, `/api/v1/admin/*`):** sources CRUD (+ `?stale=true`), countries, portals, universities,
+  programs with nested requirements / English requirements / deadlines (add, edit, retire). Every fact embeds
+  `source { url, lastVerifiedAt, nextVerificationDue, confidence, isStale, hasConflict }`. A retired or unknown source
+  can't be cited (`400 sourceId`). Cursor pagination `{ data, nextCursor }`. Every write audited.
+- **Modules:** `VerificationModule` owns `sources` (exports `SourcesService` only); `CatalogModule` cites through it.
+- **UI (`/admin`, 404 for non-admins):** overview with stale-source count; Sources (add, re-verify/edit, stale filter);
+  Portals; Universities (country filter, edit, programs); Programs (country/status filters, new, detail). Program
+  detail shows a `SourceBadge` on the program and on every requirement, English minimum and deadline (stale warning;
+  exact conflict wording ready for T6), with add / edit / retire forms.
+- **Tests:** shared 22 · backend unit 48 · backend e2e 60 · frontend 23 — all green; typecheck, lint, `next build`
+  pass. New e2e: admin-only, D7 countries, source validation + duplicate link, sourced facts with freshness, stale
+  source → `isStale`, uncitable sources, input bands/time zones/tuition, retire not delete, cursor paging, portals,
+  audit, no score-like fields.
+- **Try it:** make yourself admin — `ADMIN_EMAIL=… ADMIN_NAME="…" ADMIN_PASSWORD='…' pnpm run admin:create`
+  (or promote an existing account with just `ADMIN_EMAIL`), sign in, open `/admin`.
+
+**Follow-ups**
+- Research tasks (PDF §20) gate real data: first DE/NL master's programs from official pages, entered via `/admin`.
+- ~~T6: verification_logs, fact_conflicts, scheduled re-verification, admin queue~~ — done 2026-11-25.
+- T7: student read endpoints (`/programs`, active only) and the typed requirement `rule` (D8).
+- Per-fact-kind re-verification intervals (today: admin picks a date, default 30 days).
+
+## T6 — Source/VerificationLog schema ✅ (2026-11-25)
+No blocking decisions. Builds on the `sources` table from T5 (ADR-015); design in ADR-016.
+
+- **Schema/migration:** `0006_t06_verification` — `verification_logs` (append-only, enforced by a trigger),
+  `fact_conflicts` (two sources, both values, open/resolved with a required note; partial index on open conflicts),
+  `sources.last_checked_at` / `check_failures`.
+- **History:** every source and fact change (created, updated, retired, verified, conflict flagged/resolved, automatic
+  checks) writes a log row in the same transaction as the change and its audit row; updates keep the previous value.
+- **Conflicts:** `POST /admin/conflicts` flags; the fact gets `source.hasConflict: true` and the UI shows
+  “Conflicting information found — flagged for verification”; `POST /admin/conflicts/:id/resolve` needs a note.
+  The fact's value is never chosen or changed by either action.
+- **Re-verification job:** worker cron every 6 h → `source.reverify` per due source. Robots.txt respected; visible-text
+  SHA-256; baseline → unchanged (dates forward) → changed (`change_detected`, programs `needs_reverification`, facts
+  untouched); transient errors retried; 3 failures or robots block → `unreachable`.
+- **Admin:** `POST /admin/sources/:id/verify` (manual re-check), `GET /admin/sources/:id/logs`,
+  `GET /admin/verification-queue`. UI: `/admin/queue` (conflicts, changed, unreachable, due — with “mark re-verified”
+  and resolve forms), source page with re-verify form and history, “flag a conflict” on the program and every fact.
+- **Tests:** shared 24 · backend unit 50 · backend e2e 66 · frontend 25 = 165, all green; typecheck, lint,
+  `next build` pass. Product-rule regressions: conflict flagged → `hasConflict`, value unchanged, resolve needs a note;
+  changed page never mutates a fact; stale/changed source → `isStale`; log can't be updated or deleted.
+
+**Follow-ups**
+- Programs flagged `needs_reverification` go back to `active` by hand after the admin re-checks (no auto-revert).
+- Per-section content selectors to cut false “page changed” alarms, if they become noisy.
+- AI-drafted research items in the queue (University Research Agent) — later, after T7/T8.
+
+## T7 — Matching v1 (Germany + Netherlands) ✅ (2026-11-26)
+Decision D8 → ADR-017: deterministic matching; the LLM never decides a verdict.
+
+- **Schema/migration:** `0007_t07_matching` — `requirements.rule` jsonb (typed predicate: `degree_level`, `subject`,
+  `min_grade` {cgpa|percentage, scale}, `min_duration`), `shortlisted_programs` (profile × program, unique).
+- **Matcher (pure, `modules/matching/matcher.ts`):** every requirement → `meets | does_not_meet | uncertain` + reason +
+  the requirement's source. No rule → uncertain, quoting the source text. Grades on another scale → uncertain (never
+  converted, ADR-008). English: same test only; different TOEFL scales → uncertain; waivers → uncertain. A conflicting
+  source → uncertain with the conflict wording; stale source → note. Buckets: highly / potentially / not yet compatible.
+  No score anywhere.
+- **API:** `GET /matches`, `GET /matches/:programId`, `PUT|DELETE /matches/:programId/shortlist`. Computed on read.
+- **UI:** `/matches` (grouped by bucket, counts, next deadline, shortlist), `/matches/[id]` (every check with reason and
+  source). Admin requirement form has an optional "automatic check" block.
+- **Tests:** matcher unit 5, matching e2e 4 (incl. no numeric probability in payload, conflict → uncertain).
+
+## T8 — Roadmap v1 + attestation rules engine ✅ (2026-11-26)
+- **Schema/migration:** `0008_t08_t10_roadmap_billing` — `attestation_steps` (sourced), `attestation_rules`
+  (conditions jsonb, sequence, depends_on_step_ids, active_from/active_to), `roadmaps`, `roadmap_tasks`;
+  `fact_entity_type` gains `attestation_step`.
+- **Engine (pure, `modules/roadmap/engine.ts`):** `resolveChecklist` evaluates active rules against the student's facts
+  (education levels, awarding bodies, target degree, countries, portal types of shortlisted programs) — no authority or
+  board in code. `generatePlan` works back from the earliest shortlisted deadline: English test, attestation steps
+  (processing estimates), documents, apply. Tasks past their deadline window are `atRisk`.
+- **API:** `GET /roadmap`, `POST /roadmap` (402 without assessment, 422 with empty shortlist), admin
+  `GET|POST|PUT /admin/attestation-steps`, `GET|POST|PUT /admin/attestation-rules`. Rebuild keeps task progress by key.
+- **UI:** `/roadmap` (summary, at-risk count, document checklist with why/documents/official link/estimate/source),
+  `/admin/attestation` (steps + rules, retire with `activeTo`).
+- **Data:** no HEC/IBCC/MOFA step is seeded — each must be researched and entered with a source (Phase 2 list).
+
+## T9 — Task board ✅ (2026-11-26)
+- `PATCH /roadmap/tasks/:id` (ownership checked). `/tasks` groups by week, status select, "after" dependencies,
+  at-risk tag, source badge on fact-based tasks.
+
+## T10 — One-time assessment payment ✅ (test mode) (2026-11-26)
+D4 still open → ADR-019: a `PaymentProvider` port with a development provider only.
+
+- **Schema:** `payments` (idempotency key unique per user, provider ref unique per provider, integer minor units),
+  `entitlements` (unique user × product).
+- **API:** `GET /billing/assessment`, `POST /billing/assessment/checkout` (`Idempotency-Key` required; same key → same
+  payment; 409 if already owned), `POST /billing/assessment/test-payments/:id/complete` (dev provider only).
+  Roadmap endpoints return `402 PAYMENT_REQUIRED` without the entitlement. Audit rows for checkout and paid.
+- **UI:** `/assessment` (price, what's included, "Test mode — no real money moves"), `/assessment/test-checkout/[id]`.
+- **Env:** `PAYMENT_PROVIDER=dev` (refused in production), `ASSESSMENT_PRICE_MINOR` (placeholder 500000 = Rs 5,000 —
+  price not validated), `ASSESSMENT_CURRENCY=PKR`.
+- **Tests (T7–T10 total):** shared 24 · backend unit 57 · backend e2e 73 · frontend 30 = **184**, all green;
+  typecheck, lint, `next build` pass.
+
+## First 10 development tickets (PDF §20)
+| # | Ticket | Status | Blocking decisions | Notes |
+|---|---|---|---|---|
+| T1 | Auth + RBAC scaffold | ✅ | — | See above |
+| T2 | Student profile schema + UI | ✅ | — | See above |
+| T3 | Document upload + storage | ✅ | — | See above |
+| T4 | Document Analysis Agent v1 (transcripts, IELTS, passport) | ✅ | — | See above |
+| T5 | Country/University/Program schema + admin CRUD | ✅ | — | See above (`sources` table pulled forward) |
+| T6 | Source/VerificationLog schema | ✅ | — | See above |
+| T7 | Matching Agent v1 (Germany + Netherlands only) | ✅ | — | D8 decided: deterministic (ADR-017) |
+| T8 | Roadmap Agent v1 | ✅ | — | Rules engine + checklist; no attestation data seeded |
+| T9 | Task board UI | ✅ | — | See above |
+| T10 | One-time-assessment payment flow | ✅ test mode | D4 payment provider (real provider + webhook = Phase 2) | See above |
+
+## Open decisions
+See `docs/ARCHITECTURE.md` §6 (open: D4, D5, D6, D9, D10).
+
+## Research tasks (gate catalog seeding — PDF §20)
+Started 2026-11-26 (TU Delft, UvA, Twente notes in `docs/PHASE_2_BACKLOG.md`). No HEC/IBCC/Uni-Assist fact from the PDF may be entered until verified against the official source.
+
+## Deviations from the PDF / instructions
+- Product name: **Wayfare** (confirmed — "Wayfair" in early notes was a spelling slip).
+- Root folder is the existing `Documents/wayfare ai admisions/` (requested in chat).
+- `/init` wasn't run; `.claude/CLAUDE.md` was written by hand with the same purpose.
+
+## Changelog
+- 2026-12-14 — Full browser click-through of T1–T10 with TEST data: every step works. Fix (product rule 2): a
+  saved roadmap is now checked against today's facts on every read. A task whose deadline, step, shortlist or
+  profile basis changed is marked `changedSincePlan`, the roadmap `isOutdated`, and a task shows the open
+  conflict or stale page of the fact it relies on; nothing is rewritten until the student rebuilds. No
+  migration. 6 new tests (193 total: shared 24, frontend 33, backend 62 unit + 74 e2e). New findings from the
+  click-through are in `.claude/docs/REMAINING_WORK.md`.
+- 2026-12-14 — First local run on the Windows laptop: new Postgres and MinIO containers (nothing copied from the
+  Mac), 9 migrations applied, API, worker and web app start, protected pages redirect to `/sign-in`. Docker
+  images pinned by digest. cross-spawn forced to 7.1.2 (`overrides`), so `pnpm audit` has no Critical or High.
+  Still open: click-through of the student and admin flows in a browser.
+- 2026-12-13 — Moved to the Windows office laptop and brought under the SoftMind security rules. Malware scan
+  clean (Git Guard plus manual checks of every script, config and the lockfile). npm → **pnpm 12**: same package
+  versions as the old npm lockfile, all versions pinned exactly, dependency build scripts blocked
+  (`pnpm-workspace.yaml`). Helper scripts now run on Windows. New `pnpm run check:hidden-code`. Lines over 200
+  characters wrapped. e2e capped at 2 workers (PGlite ran out of memory). Fix: sign-out now clears the
+  `__Host-` session cookie in production (3 new tests, 187 total). Full code review: findings listed in
+  `.claude/docs/REMAINING_WORK.md` under "code review findings".
+- 2026-12-13 — Handoff package: `.claude/docs/` (HANDOFF, FEATURE_MAP, GOTCHAS, REMAINING_WORK), new skills `project-onboarding`, `local-setup`, `verified-data-entry`, workspace `.claude/` folders for frontend and backend (CLAUDE.md, settings, `frontend-feature` / `backend-feature` skills), READMEs for frontend, backend and shared; root CLAUDE.md and README updated.
+- 2026-11-26 — T7 matching, T8 roadmap + attestation engine, T9 task board, T10 assessment payment (test mode). Phase 2 backlog written.
+- 2026-11-23 — T4 Document Analysis Agent v1 (pg-boss worker, Gemini behind LlmClient, reading + review UI).
+- 2026-11-25 — T6 verification: append-only verification_logs, fact conflicts (flag/resolve), automatic re-verification job, admin queue.
+- 2026-11-25 — T5 catalog: sources + countries/portals/universities/programs/requirements/deadlines, admin CRUD under `/admin` (D7: DE + NL).
+- 2026-11-25 — T4 verified live with Gemini (`gemini-3.5-flash`, free tier, SAMPLE file only): transcript read
+  correctly (9/9 fields, high confidence); the same file declared as an English test report was flagged as the wrong
+  type with low-confidence fields; student confirmation works. Fixes: Postgres/MinIO containers now
+  `restart: unless-stopped`; API/worker log a plain "run pnpm run db:up" hint when Postgres is down; clearer
+  wrong-type message; confirmed fields no longer repeat "Confirmed by the student".
+- 2026-11-24 — Fix (found in T4 live test): profile actions sent the zod *output* (`division: null`…) and the API
+  rejected it with 400, so no education record or English test could be saved from the UI. Actions now validate
+  and send the input (`validateForApi`, regression tests in `profile.test.ts`). Profile and auth forms no longer
+  clear what the student typed when the API returns errors (`keepValuesOnSubmit`). `llm:check` retries 5xx and
+  prints Google's message. Synthetic test file: `docs/samples/SAMPLE-transcript.png`.
+- 2026-11-17 — Step 0 cleanup: docs/skills synced with the code (schema status, `/health/ready`, port 5433, storage key, PGlite e2e), `ProfilesModule` exports only `ProfilesService` (ADR-012). Overview of the whole project: "Wayfare — Hum kahan khade hain" doc (https://claude.ai/artifact/G8JmMYTmXYFh9se6t6NAYX).
+- 2026-11-17 — Local storage: `minio/minio` and `minio/mc` no longer exist on Docker Hub; switched to `cgr.dev/chainguard/minio`, bucket created by `scripts/create-bucket.mjs` (ADR-011).
+- 2026-11-17 — T3 Document upload + storage.
+- 2026-11-04 — T2 Student profile schema + UI.
+- 2026-11-04 — T1 Auth + RBAC scaffold.
+- 2026-11-03 — T0 project setup.

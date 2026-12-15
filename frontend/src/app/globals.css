@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+/*
+ * Wayfare design tokens (PDF §9). "An atlas / field-guide for your application",
+ * not a generic SaaS dashboard. Use tokens via Tailwind classes (bg-paper, text-ink,
+ * bg-teal, text-brass, text-rust …) — never hard-coded hex values in components.
+ * Rust is reserved for genuine urgency; don't use it decoratively.
+ */
+@theme {
+  --color-ink: #1f2937;        /* text / structure (ink navy) */
+  --color-teal: #1f6f68;       /* primary trust / action */
+  --color-teal-strong: #17524d;
+  --color-brass: #b8892f;      /* progress / achievement */
+  --color-rust: #b4493a;       /* genuine urgency only */
+  --color-paper: #f5f2ec;      /* warm paper background */
+  --color-paper-deep: #ece6da;
+  --color-line: #d8d0c0;
+
+  /* Status tags */
+  --color-status-ok-bg: #dcebe0;
+  --color-status-ok-fg: #2f6b45;
+  --color-status-progress-bg: #f3e3b8;
+  --color-status-progress-fg: #8a6516;
+  --color-status-attention-bg: #f3d9d3;
+  --color-status-attention-fg: #9a3a2c;
+
+  --font-serif: var(--font-source-serif), ui-serif, Georgia, serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+}
