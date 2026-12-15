@@ -5,9 +5,15 @@ export const ENV = Symbol('ENV');
 
 const envSchema = z
   .object({
-    NODE_ENV: z
-      .enum(['development', 'test', 'production'])
-      .default('development'),
+    /**
+     * Required, with no default. The test payment provider, the no-op malware scanner and the fake
+     * LLM are refused only when this says `production`; a default of `development` would switch
+     * all three on for a deployment that simply forgot the variable.
+     */
+    NODE_ENV: z.enum(['development', 'test', 'production'], {
+      error:
+        'is required: development on your machine (backend/.env), production when deployed',
+    }),
     PORT: z.coerce.number().int().positive().default(4000),
     DATABASE_URL: z
       .string()
@@ -92,6 +98,17 @@ const envSchema = z
   });
 
 export type Env = z.infer<typeof envSchema>;
+
+/**
+ * Second gate, next to env validation: a development-only adapter refuses to be built in
+ * production even if validation is bypassed or a new code path forgets it.
+ */
+export function assertNotProduction(env: Pick<Env, 'NODE_ENV'>, what: string) {
+  if (env.NODE_ENV === 'production')
+    throw new Error(
+      `${what} is for development only and can't run in production`,
+    );
+}
 
 export function parseEnv(source: Record<string, string | undefined>): Env {
   const result = envSchema.safeParse(source);

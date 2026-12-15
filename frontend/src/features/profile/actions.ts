@@ -1,5 +1,6 @@
 'use server';
 
+import { requireRole } from '@/lib/auth/current-user';
 import {
   educationRecordInputSchema,
   educationRecordSchema,
@@ -33,12 +34,14 @@ async function run(fn: () => Promise<unknown>): Promise<FormState> {
 }
 
 export async function savePlansAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  await requireRole('student'); // never rely on the page or the API alone (defence in depth)
   const checked = validateForApi(profilePlansInputSchema, plansFromForm(fd));
   if (!checked.ok) return { status: 'error', fieldErrors: checked.fieldErrors };
   return run(() => apiRequest('/profiles/me', profileResponseSchema, { method: 'PUT', body: checked.body }));
 }
 
 export async function saveEducationRecordAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  await requireRole('student'); // never rely on the page or the API alone (defence in depth)
   const checked = validateForApi(educationRecordInputSchema, educationRecordFromForm(fd));
   if (!checked.ok) return { status: 'error', fieldErrors: checked.fieldErrors };
   const id = optionalId(fd);
@@ -50,12 +53,14 @@ export async function saveEducationRecordAction(_prev: FormState, fd: FormData):
 }
 
 export async function deleteEducationRecordAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  await requireRole('student'); // never rely on the page or the API alone (defence in depth)
   const id = optionalId(fd);
   if (!id) return { status: 'error', message: 'That qualification no longer exists.' };
   return run(() => apiRequest(`/profiles/me/education-records/${id}`, null, { method: 'DELETE' }));
 }
 
 export async function saveTestScoreAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  await requireRole('student'); // never rely on the page or the API alone (defence in depth)
   const checked = validateForApi(testScoreInputSchema, testScoreFromForm(fd));
   if (!checked.ok) return { status: 'error', fieldErrors: checked.fieldErrors };
   const id = optionalId(fd);
@@ -67,6 +72,7 @@ export async function saveTestScoreAction(_prev: FormState, fd: FormData): Promi
 }
 
 export async function deleteTestScoreAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  await requireRole('student'); // never rely on the page or the API alone (defence in depth)
   const id = optionalId(fd);
   if (!id) return { status: 'error', message: 'That test no longer exists.' };
   return run(() => apiRequest(`/profiles/me/test-scores/${id}`, null, { method: 'DELETE' }));

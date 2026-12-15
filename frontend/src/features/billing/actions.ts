@@ -1,5 +1,6 @@
 'use server';
 
+import { requireRole } from '@/lib/auth/current-user';
 import { paymentSchema } from '@wayfare/shared';
 import { refresh } from 'next/cache';
 import { redirect } from 'next/navigation';
@@ -13,6 +14,7 @@ import { formStateFromApiError, type FormState } from '@/lib/forms/form-state';
  * reuses the same payment instead of charging twice.
  */
 export async function startCheckoutAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  await requireRole('student'); // never rely on the page or the API alone (defence in depth)
   const key = z.string().min(8).max(200).safeParse(fd.get('idempotencyKey'));
   if (!key.success) return { status: 'error', message: 'Please reload the page and try again.' };
   let url: string | null;
@@ -33,6 +35,7 @@ export async function startCheckoutAction(_prev: FormState, fd: FormData): Promi
 
 /** Test mode only: confirms a test payment. The API refuses this with a real provider. */
 export async function completeTestPaymentAction(paymentId: string): Promise<FormState> {
+  await requireRole('student'); // never rely on the page or the API alone (defence in depth)
   const id = z.uuid().safeParse(paymentId);
   if (!id.success) return { status: 'error', message: 'Unknown payment.' };
   try {

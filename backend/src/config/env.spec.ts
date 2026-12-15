@@ -1,6 +1,10 @@
-import { parseEnv } from './env.js';
+import { assertNotProduction, parseEnv } from './env.js';
 
-const base = { DATABASE_URL: 'postgres://x@localhost/x', S3_BUCKET: 'bucket' };
+const required = {
+  DATABASE_URL: 'postgres://x@localhost/x',
+  S3_BUCKET: 'bucket',
+};
+const base = { ...required, NODE_ENV: 'development' };
 
 describe('parseEnv', () => {
   it('defaults to the fake LLM and no scanner for local development', () => {
@@ -8,6 +12,26 @@ describe('parseEnv', () => {
       LLM_PROVIDER: 'fake',
       MALWARE_SCANNER: 'none',
     });
+  });
+
+  it('has no default NODE_ENV, so a deployment that forgets it does not start in dev mode', () => {
+    expect(() => parseEnv(required)).toThrow(/NODE_ENV/);
+    expect(() => parseEnv({ ...required, NODE_ENV: 'staging' })).toThrow(
+      /NODE_ENV/,
+    );
+  });
+
+  it('refuses every development-only provider in production', () => {
+    const run = () => parseEnv({ ...required, NODE_ENV: 'production' });
+    expect(run).toThrow(/PAYMENT_PROVIDER/);
+    expect(run).toThrow(/MALWARE_SCANNER/);
+    expect(run).toThrow(/LLM_PROVIDER/);
+    expect(() => assertNotProduction({ NODE_ENV: 'production' }, 'X')).toThrow(
+      /can't run in production/,
+    );
+    expect(() =>
+      assertNotProduction({ NODE_ENV: 'development' }, 'X'),
+    ).not.toThrow();
   });
 
   it('requires a key for Gemini', () => {

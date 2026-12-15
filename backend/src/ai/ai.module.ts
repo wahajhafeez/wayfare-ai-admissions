@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { ENV, type Env } from '../config/env.js';
+import { assertNotProduction, ENV, type Env } from '../config/env.js';
 import { DocumentAnalysisAgent } from './agents/document-analysis/document-analysis.agent.js';
 import { LLM_CLIENT, type LlmClient } from './llm-client.js';
 import {
@@ -38,6 +38,7 @@ const placeholderReading: FakeResponder = (request) => {
             env.LLM_TIMEOUT_MS,
           );
         }
+        assertNotProduction(env, 'The fake LLM');
         return new FakeLlmClient(placeholderReading);
       },
     },
