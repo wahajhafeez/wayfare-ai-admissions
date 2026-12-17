@@ -6,12 +6,13 @@ import { StatusTag } from '@/components/ui/status-tag';
 import { BuyAssessmentForm } from '@/features/billing/components/billing-forms';
 import { getAssessment } from '@/features/billing/data';
 import { requireRole } from '@/lib/auth/current-user';
+import { NextStep } from '@/features/journey/components/next-step';
 
 export const metadata: Metadata = { title: 'Assessment' };
 
 export default function AssessmentPage() {
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-8">
+    <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-4 py-8">
       <header className="flex flex-col gap-2">
         <h1 className="font-serif text-3xl text-ink">Your verified plan</h1>
         <p className="text-sm text-ink/70">
@@ -22,6 +23,7 @@ export default function AssessmentPage() {
       <Suspense fallback={<p className="text-ink/60">Loading…</p>}>
         <Assessment />
       </Suspense>
+      <NextStep page="plan" />
     </main>
   );
 }

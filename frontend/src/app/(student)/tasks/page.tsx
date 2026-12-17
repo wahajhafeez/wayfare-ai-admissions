@@ -8,16 +8,18 @@ import { TaskStatusSelect } from '@/features/roadmap/components/client-buttons';
 import { getRoadmap } from '@/features/roadmap/data';
 import { TASK_KIND_LABELS } from '@/features/roadmap/labels';
 import { requireRole } from '@/lib/auth/current-user';
+import { NextStep } from '@/features/journey/components/next-step';
 
 export const metadata: Metadata = { title: 'Tasks' };
 
 export default function TasksPage() {
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-8">
+    <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-4 py-8">
       <h1 className="font-serif text-3xl text-ink">Tasks, week by week</h1>
       <Suspense fallback={<p className="text-ink/60">Loading tasks…</p>}>
         <Tasks />
       </Suspense>
+      <NextStep page="tasks" />
     </main>
   );
 }

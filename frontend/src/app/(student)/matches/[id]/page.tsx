@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: 'Program match' };
 
 export default function MatchPage({ params }: PageProps<'/matches/[id]'>) {
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-8">
+    <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-4 py-8">
       <Link href="/matches" className="text-sm font-medium text-teal underline-offset-4 hover:underline">
         ← All matches
       </Link>

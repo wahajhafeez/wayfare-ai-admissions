@@ -6,12 +6,13 @@ import { PlansForm } from '@/features/profile/components/plans-form';
 import { TestScoresSection } from '@/features/profile/components/test-scores-section';
 import { getMyProfile } from '@/features/profile/data';
 import { requireRole } from '@/lib/auth/current-user';
+import { NextStep } from '@/features/journey/components/next-step';
 
 export const metadata: Metadata = { title: 'My profile' };
 
 export default function ProfilePage() {
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-8">
+    <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-4 py-8">
       <div>
         <h1 className="font-serif text-3xl text-ink">My profile</h1>
         <p className="mt-1 text-sm text-ink/70">
@@ -22,6 +23,7 @@ export default function ProfilePage() {
       <Suspense fallback={<p className="text-ink/60">Loading your profile…</p>}>
         <Profile />
       </Suspense>
+      <NextStep page="profile" />
     </main>
   );
 }
