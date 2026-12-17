@@ -8,12 +8,13 @@ import { ShortlistButton } from '@/features/matching/components/shortlist-button
 import { getMatches } from '@/features/matching/data';
 import { BUCKET_LABELS } from '@/features/matching/labels';
 import { requireRole } from '@/lib/auth/current-user';
+import { NextStep } from '@/features/journey/components/next-step';
 
 export const metadata: Metadata = { title: 'Matches' };
 
 export default function MatchesPage() {
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-8">
+    <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-4 py-8">
       <header className="flex flex-col gap-2">
         <h1 className="font-serif text-3xl text-ink">Programs that fit your profile</h1>
         <p className="text-sm text-ink/70">{MATCH_DISCLAIMER}</p>
@@ -21,6 +22,7 @@ export default function MatchesPage() {
       <Suspense fallback={<p className="text-ink/60">Checking requirements…</p>}>
         <Matches />
       </Suspense>
+      <NextStep page="matches" />
     </main>
   );
 }
@@ -82,10 +84,12 @@ async function Matches() {
                       {PROGRAM_RECHECK_NOTICE}
                     </p>
                   )}
-                  <p className="font-mono text-xs text-ink/70">
-                    {m.counts.meets} meet · {m.counts.does_not_meet} not yet · {m.counts.uncertain} uncertain
-                    {m.deadlinesPassed ? ' · this intake’s deadlines have passed' : ''}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {m.counts.meets > 0 && <StatusTag tone="ok">{m.counts.meets} met</StatusTag>}
+                    {m.counts.does_not_meet > 0 && <StatusTag tone="attention">{m.counts.does_not_meet} not met yet</StatusTag>}
+                    {m.counts.uncertain > 0 && <StatusTag tone="progress">{m.counts.uncertain} uncertain</StatusTag>}
+                    {m.deadlinesPassed && <span className="text-xs text-ink/70">This intake’s deadlines have passed</span>}
+                  </div>
                   {m.nextDeadline && (
                     <div className="flex flex-col gap-1">
                       <p className="font-mono text-xs text-ink">

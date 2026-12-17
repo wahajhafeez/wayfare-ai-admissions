@@ -8,6 +8,16 @@ over; `stage` is the reviewed line.
 Full detail with research notes and links: **`docs/PHASE_2_BACKLOG.md`**. Tick items there as they close
 and update `docs/IMPLEMENTATION_PROGRESS.md`.
 
+## Student experience (Wahaj, 2026-12-17: "the UI felt bad; it must be smooth")
+- [x] Journey: dashboard with the next step, a 5-step stepper, at-a-glance tiles and "what needs you"; a
+  next-step bar at the end of every student page; navigation that marks the current page and scrolls on phones;
+  loading skeletons (branch `feat/student-journey-ux`, 2026-12-17). Logic in `frontend/src/features/journey/`.
+- [ ] Still rough: the profile page is one long page of forms (split into steps or collapse saved sections);
+  the documents upload has no drag-and-drop; `/tasks` is a list, not the board from the prototype; the landing
+  page (`/`) is a placeholder; admin screens were not touched.
+- [ ] Look at it in a real browser on the Windows machine with Docker data (so far checked on the review
+  harness with TEST data, desktop 1100 px and phone 390 px).
+
 ## P0 — before any real student
 - [x] **Live click-through of T1–T10** in a browser, done 2026-12-14 with TEST data on the Windows laptop (sign-up → profile →
   upload → AI reading → admin catalog and attestation → match → shortlist → test checkout → roadmap → tasks →
@@ -57,17 +67,22 @@ Found in the click-through (2026-12-14):
 - [x] `pnpm run admin:create` deletes `backend/dist` under a running `dev:api` (see GOTCHAS). Build it to its
   own folder. (fixed 2026-12-15) It builds into `backend/dist-scripts`.
 
-Follow-ups from the security review of 2026-12-15 (all Low; next branch `fix/upload-claim-recovery`):
-- [ ] An upload whose verification crashed between claim and finish answers "still being checked" until the
+Follow-ups from the security review of 2026-12-15 (all Low; branch `fix/upload-claim-recovery`, 2026-12-17):
+- [x] An upload whose verification crashed between claim and finish answers "still being checked" until the
   60-minute sweep. Allow a re-claim when the row's `updatedAt` is older than about 2 minutes.
   `backend/src/modules/documents/documents.service.ts` (`completeUpload`).
-- [ ] The stale-upload sweeps filter on `createdAt`, so a verification that starts more than 60 minutes after
+- [x] The stale-upload sweeps filter on `createdAt`, so a verification that starts more than 60 minutes after
   the upload was created can be swept mid-check. Filter on `updatedAt` or skip keys ending in `.verified`.
-- [ ] `runAnalysis` reject branches delete only `storageKey`; reuse `deleteObjects` so a stray upload key goes too.
-- [ ] The DNS pre-check in the page fetcher is outside the 60 s deadline; check `deadline.aborted` before each hop.
-- [ ] `NODE_ENV=test` or `development` in a deployment still enables the dev providers. Accept `test` only under
-  the test runner, log a startup warning naming each active dev provider, and pin `NODE_ENV=production` in the
-  deploy manifest (D5).
+- [x] `runAnalysis` reject branches delete only `storageKey`; reuse `deleteObjects` so a stray upload key goes too.
+- [x] The DNS pre-check in the page fetcher is outside the 60 s deadline; check `deadline.aborted` before each hop.
+- [x] `NODE_ENV=test` is accepted only under the test runner, and the API logs a start-up warning naming each
+  active dev-only provider (2026-12-17). Still to do at deploy (D5): pin `NODE_ENV=production` in the manifest.
+- [ ] (review of 2026-12-17, fix before a real deployment) A rejected upload marks the row `rejected` first and
+  deletes its objects after; a storage error in between leaves the file in the bucket and nothing cleans it up.
+  Delete best-effort in the `rejected` early return of `completeUpload`, or sweep objects of rejected rows.
+- [ ] (review of 2026-12-17) The size-mismatch `reject()` for an unclaimed upload is unconditional; make it a
+  conditional update and delete only when it matched. A `claim_token` column would be cleaner than `updatedAt`.
+- [ ] The review harness matches the `*.e2e-spec.ts` glob: a CI run with `HARNESS=1` would hang. Rename it.
 - [ ] Two worker replicas could race when a queue's policy changes; a request refused by the `exclusive` policy
   waits for the 45-minute sweep. Bucket lifecycle rule for upload keys without `.verified` (D10).
 

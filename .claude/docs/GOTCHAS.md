@@ -23,12 +23,21 @@ Each of these cost real time once. Check here before debugging from scratch.
 | `admin:create` used to stop a running `dev:api` | Fixed 2026-12-15: it builds into `backend/dist-scripts`, not `backend/dist` | Nothing to do; if `[dev: fetch failed]` appears, check that `dev:api` is still running |
 | Document reading never finishes | Worker not running | `pnpm run dev:worker` (third terminal). `pnpm run doctor` reports it |
 
+## Looking at the UI without Docker
+
+`backend/test/dev-harness.e2e-spec.ts` boots the real API on :4000 with an in-memory Postgres and TEST data
+(3 programs, 1 attestation step, admin `student1@example.com`, student `student2@example.com`, password as in
+`test/factories/users.ts`). Uploads don't work there (storage is a fake). From `backend/`:
+`HARNESS=1 pnpm exec vitest run --config vitest.config.e2e.ts test/dev-harness.e2e-spec.ts`, then in `frontend/`:
+`API_URL=http://localhost:4000/api/v1 pnpm exec next dev`. It is skipped in the normal suite.
+
 ## Frontend (Next.js 16)
 
 | Symptom | Cause | Fix |
 |---|---|---|
 | Code from memory doesn't compile / behaves oddly | Next 16 differs from older versions (`cacheComponents`, typed `PageProps<'/route'>`, `refresh()` from `next/cache`) | Read `frontend/AGENTS.md` and `frontend/node_modules/next/dist/docs/` first |
 | `tsc` errors about `PageProps` / route types | Route types not generated | `pnpm exec next typegen` (in `frontend/`) before `tsc` |
+| Build error: `usePathname()` in a Client Component outside of `<Suspense>` | `cacheComponents` on a dynamic route | Wrap the client component in `<Suspense>` with a static fallback (see `NavLinks` in `app/(student)/layout.tsx`) |
 | Build error: dynamic data outside `<Suspense>` | `cacheComponents: true` | Read cookies/session inside a component wrapped in `<Suspense>` (see any page: `requireRole()` is called inside the suspended child) |
 | `next build` fails offline fetching Google Fonts | `next/font/google` downloads at build time | Build with internet; in a sandbox without network, temporarily stub the fonts in `src/app/layout.tsx` and **restore** after |
 | Form saves silently fail with 400 | Server action sent the **zod output** (defaults like `division: null`) instead of the user's input | Use `validateForApi(schema, input)` from `lib/forms/form-state.ts` — validates, then sends the input (the T2 bug) |

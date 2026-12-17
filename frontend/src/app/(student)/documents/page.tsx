@@ -6,12 +6,13 @@ import { getMyDocuments } from '@/features/documents/data';
 import { getMyProfile } from '@/features/profile/data';
 import { EDUCATION_LEVEL_LABELS, ENGLISH_TEST_LABELS } from '@/features/profile/labels';
 import { requireRole } from '@/lib/auth/current-user';
+import { NextStep } from '@/features/journey/components/next-step';
 
 export const metadata: Metadata = { title: 'Documents' };
 
 export default function DocumentsPage() {
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-8">
+    <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-4 py-8">
       <div>
         <h1 className="font-serif text-3xl text-ink">Documents</h1>
         <p className="mt-1 text-sm text-ink/70">
@@ -22,6 +23,7 @@ export default function DocumentsPage() {
       <Suspense fallback={<p className="text-ink/60">Loading your documents…</p>}>
         <Documents />
       </Suspense>
+      <NextStep page="documents" />
     </main>
   );
 }

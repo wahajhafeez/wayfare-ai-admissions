@@ -8,12 +8,13 @@ import { GenerateRoadmapButton } from '@/features/roadmap/components/client-butt
 import { getRoadmap } from '@/features/roadmap/data';
 import { AUTHORITY_LABELS } from '@/features/roadmap/labels';
 import { requireRole } from '@/lib/auth/current-user';
+import { NextStep } from '@/features/journey/components/next-step';
 
 export const metadata: Metadata = { title: 'Roadmap' };
 
 export default function RoadmapPage() {
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-4 py-8">
+    <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-4 py-8">
       <header className="flex flex-col gap-2">
         <h1 className="font-serif text-3xl text-ink">Your roadmap</h1>
         <p className="text-sm text-ink/70">{ROADMAP_DISCLAIMER}</p>
@@ -21,6 +22,7 @@ export default function RoadmapPage() {
       <Suspense fallback={<p className="text-ink/60">Loading your plan…</p>}>
         <Roadmap />
       </Suspense>
+      <NextStep page="plan" />
     </main>
   );
 }
