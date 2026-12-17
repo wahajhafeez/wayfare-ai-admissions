@@ -30,8 +30,12 @@ import { DocumentsRepository } from './documents.repository.js';
 const UPLOAD_URL_TTL_SECONDS = 10 * 60;
 const DOWNLOAD_URL_TTL_SECONDS = 5 * 60;
 const STALE_PENDING_MS = 60 * 60 * 1000;
-/** A claim older than this was left behind by a crashed request and may be taken over. */
-const STALE_CLAIM_MS = 2 * 60 * 1000;
+/**
+ * A claim older than this was left behind by a crashed request and may be taken over. Longer than
+ * the storage client's worst case for copy + read (3 attempts x 30 s each). A slow request that is
+ * still alive after it is fenced off by the take-over, so this is about waiting time, not safety.
+ */
+const STALE_CLAIM_MS = 5 * 60 * 1000;
 
 const notFound = (what = 'Document') =>
   new AppException(
@@ -142,16 +146,14 @@ export class DocumentsService {
       ERROR_CODES.UPLOAD_INCOMPLETE,
       'This file is still being checked. Try again in a moment.',
     );
-    let uploadKey = doc.storageKey;
-    if (uploadKey.endsWith(VERIFIED_SUFFIX)) {
-      // Claimed by another request. If that was moments ago it is still working; if it has been
-      // minutes, that request died (crash, lost DB write): drop its copy and take over.
-      if (Date.now() - doc.updatedAt.getTime() < STALE_CLAIM_MS)
-        throw stillChecking;
-      [uploadKey] = documentObjectKeys(doc.storageKey);
-      await this.storage.delete(doc.storageKey).catch(() => undefined);
-      await this.repo.update(doc.id, { storageKey: uploadKey });
-    }
+    // A claim left by a request that died (crash, lost DB write) may be taken over once it is old
+    // enough that no live request can still hold it. The take-over is the same single conditional
+    // UPDATE as a fresh claim, so two take-overs can't both win, and it changes the claim time,
+    // which fences the old claimant off: its later writes match nothing and it stops.
+    const takingOver = doc.storageKey.endsWith(VERIFIED_SUFFIX);
+    if (takingOver && Date.now() - doc.updatedAt.getTime() < STALE_CLAIM_MS)
+      throw stillChecking;
+    const [uploadKey, finalKey] = documentObjectKeys(doc.storageKey);
 
     const size = await this.storage.size(uploadKey);
     if (size === null) {
@@ -161,8 +163,9 @@ export class DocumentsService {
         "We haven't received the file yet",
       );
     }
-    // Checked before anything is read into memory.
-    if (size !== doc.sizeBytes)
+    // Checked before anything is read into memory. Only an unclaimed upload is rejected here; a
+    // take-over goes through the claim first.
+    if (size !== doc.sizeBytes && !takingOver)
       return this.reject(
         doc,
         userId,
@@ -170,53 +173,71 @@ export class DocumentsService {
         'The uploaded file does not match what was declared',
       );
 
-    const finalKey = `${uploadKey}${VERIFIED_SUFFIX}`;
-    const claimed = await this.repo.claimForVerification(
+    const claim = await this.repo.claimForVerification(
       doc.id,
-      uploadKey,
+      takingOver
+        ? { storageKey: doc.storageKey, updatedAt: doc.updatedAt }
+        : { storageKey: uploadKey },
       finalKey,
     );
-    if (!claimed) throw stillChecking; // another request is verifying this upload
+    if (!claim) throw stillChecking; // another request holds the claim
 
-    let bytes: Uint8Array;
-    let actualType: ReturnType<typeof sniffContentType>;
-    let clean: boolean;
+    let bytes: Uint8Array | null = null;
+    let actualType: ReturnType<typeof sniffContentType> = null;
+    let clean = false;
     try {
-      await this.storage.copy(uploadKey, finalKey);
-      bytes = await this.storage.read(finalKey);
-      actualType = sniffContentType(bytes);
-      // Scanned here, not only before AI reading: every stored file can be downloaded again.
-      clean = actualType !== null && (await this.scanner.scan(bytes)).clean;
+      if (size === doc.sizeBytes) {
+        await this.storage.copy(uploadKey, finalKey);
+        bytes = await this.storage.read(finalKey);
+        actualType = sniffContentType(bytes);
+        // Scanned here, not only before AI reading: every stored file can be downloaded again.
+        clean = actualType !== null && (await this.scanner.scan(bytes)).clean;
+      }
     } catch (error) {
-      // Storage or scanner trouble: drop the copy and release the claim so a retry can work.
-      await this.storage.delete(finalKey).catch(() => undefined);
-      await this.repo.update(doc.id, { storageKey: uploadKey });
+      // Storage or scanner trouble: release the claim so a retry can work. The copy is dropped
+      // only if the claim was still ours (otherwise it now belongs to whoever took over).
+      if (await this.repo.updateIfClaimed(claim, { storageKey: uploadKey }))
+        await this.storage.delete(finalKey).catch(() => undefined);
       throw error;
     }
 
     const reason =
-      bytes.byteLength !== doc.sizeBytes
+      bytes === null || bytes.byteLength !== doc.sizeBytes
         ? 'The uploaded file does not match what was declared'
         : !actualType
           ? 'Only PDF, JPG and PNG files are accepted'
           : !clean
             ? 'This file failed the safety check'
             : null;
-    if (reason || !actualType) {
-      return this.reject(
-        claimed,
-        userId,
-        meta,
-        reason ?? 'Only PDF, JPG and PNG files are accepted',
-      );
+    if (reason || !actualType || !bytes) {
+      const why = reason ?? 'Only PDF, JPG and PNG files are accepted';
+      const rejected = await this.repo.updateIfClaimed(claim, {
+        status: 'rejected',
+        rejectionReason: why,
+      });
+      if (!rejected) throw stillChecking; // lost the claim: touch nothing
+      await this.deleteObjects(claim);
+      await this.audit.record({
+        action: 'document.rejected',
+        actorUserId: userId,
+        entityType: 'document',
+        entityId: doc.id,
+        metadata: { reason: why },
+        ip: meta.ip,
+        requestId: meta.requestId,
+      });
+      throw this.unsupported(why);
     }
 
-    const updated = await this.repo.update(doc.id, {
+    const updated = await this.repo.updateIfClaimed(claim, {
       status: 'uploaded',
       contentType: actualType, // trust the bytes, not the browser's label
       sha256: createHash('sha256').update(bytes).digest('hex'),
       uploadedAt: new Date(),
     });
+    // Lost the claim while checking (this request was slow and another took over): the copy now
+    // belongs to that request, so nothing is marked and nothing is deleted here.
+    if (!updated) throw stillChecking;
     // Only the verified copy is kept.
     await this.storage.delete(uploadKey).catch((error: unknown) => {
       this.logger.warn(

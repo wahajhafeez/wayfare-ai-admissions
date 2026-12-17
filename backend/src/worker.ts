@@ -1,6 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { loadEnvFile } from './config/env.js';
+import { devOnlyProviders, ENV, loadEnvFile, type Env } from './config/env.js';
 import { JobHandlers } from './jobs/job-handlers.js';
 import { JOB_QUEUE } from './jobs/job-queue.js';
 import {
@@ -25,6 +25,12 @@ async function bootstrap() {
   if (!(queue instanceof PgBossJobQueue))
     throw new Error('Worker needs the pg-boss queue');
   const handlers = app.get(JobHandlers);
+  const env = app.get<Env>(ENV);
+  const devOnly = devOnlyProviders(env);
+  if (devOnly.length > 0)
+    logger.warn(
+      `NODE_ENV=${env.NODE_ENV}: development-only providers are ON: ${devOnly.join('; ')}. Never run a real deployment like this.`,
+    );
 
   for (const name of Object.values(JOBS) as JobName[]) {
     await queue.boss.work(
