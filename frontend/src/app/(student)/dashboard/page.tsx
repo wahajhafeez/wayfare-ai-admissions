@@ -7,7 +7,7 @@ import { JourneyStepper } from '@/features/journey/components/journey-stepper';
 import { getJourney } from '@/features/journey/data';
 import { currentStep } from '@/features/journey/journey';
 import { COMPLETENESS_HREF, completenessLabel } from '@/features/profile/labels';
-import { requireUser } from '@/lib/auth/current-user';
+import { requireRole, requireUser } from '@/lib/auth/current-user';
 
 export const metadata: Metadata = { title: 'Home' };
 
@@ -44,6 +44,7 @@ const card = 'rounded-xl border border-line bg-white p-5';
 async function Dashboard() {
   const user = await requireUser();
   if (user.role === 'platform_admin') redirect('/admin');
+  await requireRole('student'); // other roles have no student journey
   const firstName = user.fullName.split(/\s+/)[0] ?? user.fullName;
   const { steps, profile, matches, roadmap } = await getJourney();
   const now = currentStep(steps);

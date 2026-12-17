@@ -339,3 +339,18 @@ Web
 Not done, on purpose: every item marked **(S)** in `.claude/docs/REMAINING_WORK.md` (needs written security
 criteria and a reviewer), TOEFL 1–6 scale, admin list paging, Playwright (new dependency), verified data,
 payment provider, deploy, email.
+
+## 2026-12-17 — Student journey UX, review follow-ups
+
+Branches `feat/student-journey-ux` and `fix/upload-claim-recovery`, each reviewed by the security agent before
+merging into `stage`. Checks (Linux copy): typecheck, lint, `next build` (fonts stubbed: no network), shared 24 ·
+backend unit 77 · backend e2e 79 · frontend 39.
+
+- Web: `features/journey` (pure `buildJourney`, `nextFrom`; 6 unit tests), new dashboard, `NextStep` bar on
+  profile / documents / matches / assessment / roadmap / tasks, `NavLinks` with the active page, student
+  `loading.tsx`, wider content column, verdict counts as status tags, admins on `/dashboard` go to `/admin`.
+- Backend: stale upload claims (older than 2 minutes) can be taken over; sweeps use `updatedAt`; analysis rejects
+  delete both keys (`storage-keys.ts`); page fetcher checks its deadline before each hop; `NODE_ENV=test` only
+  under Vitest; start-up warning for dev-only providers.
+- `start-demo.cmd` ran end to end on the Windows machine on 2026-12-15 (logs in `demo-logs/`): web on :3217,
+  API and worker from compiled builds, ngrok link written to `demo-url.txt`.

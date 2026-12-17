@@ -39,7 +39,8 @@ describe.runIf(process.env.HARNESS === '1')('dev harness', () => {
           dependsOnStepIds: [],
         });
     await setUpStudent(t.app, { ielts: 7 }); // student2@example.com
-    await t.app.listen(4000);
+    // Loopback only: the seeded accounts use the fixed test password from the factories.
+    await t.app.listen(4000, '127.0.0.1');
     console.log('HARNESS READY', step.status);
     await new Promise(() => undefined);
   }, 2_000_000_000);

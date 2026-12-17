@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { Suspense } from 'react';
+import { requireRole } from '@/lib/auth/current-user';
 import { getJourney } from '../data';
 import { nextFrom, type JourneyStepKey } from '../journey';
 
@@ -16,6 +17,7 @@ export function NextStep({ page }: { page: JourneyStepKey }) {
 }
 
 async function NextStepBar({ page }: { page: JourneyStepKey }) {
+  await requireRole('student'); // the journey is a student's; anyone else gets the page's own 404
   const { steps } = await getJourney();
   const next = nextFrom(steps, page);
   if (!next) return null;
