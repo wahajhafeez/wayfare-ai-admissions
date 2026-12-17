@@ -64,6 +64,15 @@ const envSchema = z
       .default('PKR'),
   })
   .superRefine((env, ctx) => {
+    // `test` keeps the development-only providers on, so it is only accepted under the test
+    // runner (Vitest sets VITEST). A deployment can't use it to dodge the production gates.
+    if (env.NODE_ENV === 'test' && !process.env.VITEST) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['NODE_ENV'],
+        message: 'test is only for the automated tests',
+      });
+    }
     if (env.LLM_PROVIDER === 'gemini' && !env.LLM_API_KEY) {
       ctx.addIssue({
         code: 'custom',
@@ -118,6 +127,17 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
     );
   }
   return result.data;
+}
+
+/** Development-only adapters that are switched on, for a loud line in the start-up log. */
+export function devOnlyProviders(env: Env): string[] {
+  return [
+    env.PAYMENT_PROVIDER === 'dev'
+      ? 'test payment provider (no money moves)'
+      : null,
+    env.MALWARE_SCANNER === 'none' ? 'no malware scanner' : null,
+    env.LLM_PROVIDER === 'fake' ? 'fake LLM (placeholder readings)' : null,
+  ].filter((x): x is string => x !== null);
 }
 
 /** Loads backend/.env into process.env when present (Node >= 22 built-in, no dotenv). */

@@ -29,6 +29,7 @@ import {
 import { AuditService } from '../audit/audit.service.js';
 import { ProfilesService } from '../profiles/profiles.service.js';
 import { toDocument, toExtraction } from './documents.mapper.js';
+import { documentObjectKeys } from './storage-keys.js';
 import { DocumentsRepository } from './documents.repository.js';
 
 /** Longer than every retry of `document.analyze` can take (see JOB_QUEUE_SETTINGS). */
@@ -137,7 +138,8 @@ export class DocumentAnalysisService {
       const bytes = await this.storage.read(doc.storageKey);
       // The file must still be the one that was verified at upload (no hash = never verified).
       if (createHash('sha256').update(bytes).digest('hex') !== doc.sha256) {
-        await this.storage.delete(doc.storageKey);
+        for (const key of documentObjectKeys(doc.storageKey))
+          await this.storage.delete(key);
         await this.repo.update(doc.id, {
           status: 'rejected',
           rejectionReason: 'The stored file changed after it was checked',
@@ -149,7 +151,8 @@ export class DocumentAnalysisService {
       }
       const scan = await this.scanner.scan(bytes);
       if (!scan.clean) {
-        await this.storage.delete(doc.storageKey);
+        for (const key of documentObjectKeys(doc.storageKey))
+          await this.storage.delete(key);
         await this.repo.update(doc.id, {
           status: 'rejected',
           rejectionReason: 'This file failed the safety check',

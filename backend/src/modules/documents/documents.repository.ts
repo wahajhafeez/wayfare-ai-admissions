@@ -101,7 +101,9 @@ export class DocumentsRepository {
           eq(documents.profileId, profileId),
           eq(documents.status, 'pending_upload'),
           isNull(documents.deletedAt),
-          lt(documents.createdAt, olderThan),
+          // updatedAt, not createdAt: claiming an upload for verification touches the row, so a
+          // check that has just started is never swept from under itself.
+          lt(documents.updatedAt, olderThan),
         ),
       );
   }
@@ -125,7 +127,9 @@ export class DocumentsRepository {
         and(
           eq(documents.status, 'pending_upload'),
           isNull(documents.deletedAt),
-          lt(documents.createdAt, olderThan),
+          // updatedAt, not createdAt: claiming an upload for verification touches the row, so a
+          // check that has just started is never swept from under itself.
+          lt(documents.updatedAt, olderThan),
         ),
       )
       .orderBy(documents.createdAt)
@@ -133,12 +137,15 @@ export class DocumentsRepository {
   }
 
   /**
-   * Atomically claims a pending upload for verification by moving its key to the verified copy's
-   * key. Only one caller gets the row back; everyone else sees no row.
+   * Atomically claims a pending upload for verification: one conditional UPDATE that only succeeds
+   * if the row still looks exactly as the caller read it. A fresh claim moves the key from the
+   * upload key to the verified copy's key; a take-over of a dead claim keeps the key and matches
+   * on the old claim time. The returned row's `updatedAt` is the claim: every later write by the
+   * claimant goes through `updateIfClaimed` with it.
    */
   async claimForVerification(
     id: string,
-    uploadKey: string,
+    seen: { storageKey: string; updatedAt?: Date },
     finalKey: string,
   ): Promise<DocumentRow | undefined> {
     const [row] = await this.db
@@ -148,7 +155,41 @@ export class DocumentsRepository {
         and(
           eq(documents.id, id),
           eq(documents.status, 'pending_upload'),
-          eq(documents.storageKey, uploadKey),
+          eq(documents.storageKey, seen.storageKey),
+          seen.updatedAt ? eq(documents.updatedAt, seen.updatedAt) : undefined,
+        ),
+      )
+      .returning();
+    return row;
+  }
+
+  /**
+   * A write by the request that holds the verification claim. Returns nothing when the claim is
+   * no longer this request's (someone took it over): the caller must then stop and touch nothing.
+   */
+  async updateIfClaimed(
+    claim: Pick<DocumentRow, 'id' | 'storageKey' | 'updatedAt'>,
+    values: Partial<
+      Pick<
+        DocumentRow,
+        | 'status'
+        | 'storageKey'
+        | 'sha256'
+        | 'uploadedAt'
+        | 'contentType'
+        | 'rejectionReason'
+      >
+    >,
+  ): Promise<DocumentRow | undefined> {
+    const [row] = await this.db
+      .update(documents)
+      .set(values)
+      .where(
+        and(
+          eq(documents.id, claim.id),
+          eq(documents.status, 'pending_upload'),
+          eq(documents.storageKey, claim.storageKey),
+          eq(documents.updatedAt, claim.updatedAt),
         ),
       )
       .returning();

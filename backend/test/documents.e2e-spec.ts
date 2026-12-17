@@ -256,10 +256,82 @@ describe('Documents (e2e)', () => {
     const busy = await u.complete().expect(409);
     expect(busy.body.error.message).toMatch(/still being checked/);
 
+    // The claiming request died minutes ago: the next call takes over and finishes the check.
+    const dead = await upload(auth, passport(PDF), PDF);
+    await t.db
+      .update(documents)
+      .set({
+        storageKey: `${dead.key}.verified`,
+        updatedAt: new Date(Date.now() - 6 * 60_000),
+      })
+      .where(eq(documents.id, dead.id));
+    await dead.complete().expect(200);
+    expect(t.storage.objects.has(`${dead.key}.verified`)).toBe(true);
+    await http()
+      .delete(`${D}/${dead.id}`)
+      .set('Authorization', auth)
+      .expect(204);
+
     // Deleting removes the upload key and the verified copy, whichever the row points at.
     t.storage.simulateUpload(`${u.key}.verified`, PDF);
     await http().delete(`${D}/${u.id}`).set('Authorization', auth).expect(204);
     expect(t.storage.objects.size).toBe(0);
+  });
+
+  it('lets exactly one of two simultaneous take-overs win, and fences off a slow claimant', async () => {
+    const { auth } = await signUpStudent(t.app);
+    const stale = async () => {
+      const u = await upload(auth, passport(PDF), PDF);
+      await t.db
+        .update(documents)
+        .set({
+          storageKey: `${u.key}.verified`,
+          updatedAt: new Date(Date.now() - 6 * 60_000),
+        })
+        .where(eq(documents.id, u.id));
+      return u;
+    };
+
+    // Two requests take over the same dead claim at once (double click / client retry).
+    const a = await stale();
+    const codes = (await Promise.all([a.complete(), a.complete()]))
+      .map((r) => r.status)
+      .sort((x, y) => x - y);
+    expect([
+      [200, 200],
+      [200, 409],
+    ]).toContainEqual(codes);
+    const [rowA] = await t.db
+      .select()
+      .from(documents)
+      .where(eq(documents.id, a.id));
+    expect(rowA).toMatchObject({
+      status: 'uploaded',
+      storageKey: `${a.key}.verified`,
+    });
+    const kept = t.storage.objects.get(`${a.key}.verified`);
+    expect(kept && Buffer.from(kept).equals(Buffer.from(PDF))).toBe(true);
+
+    // A claimant that is slow but alive: while it reads the copy, another request takes the
+    // claim over. Its final write must match nothing: it marks nothing and deletes nothing.
+    const b = await upload(auth, passport(PDF), PDF);
+    const read = t.storage.read.bind(t.storage);
+    t.storage.read = async (key: string) => {
+      await t.db
+        .update(documents)
+        .set({ updatedAt: new Date(Date.now() + 1000) }) // what a take-over does
+        .where(eq(documents.id, b.id));
+      return read(key);
+    };
+    await b.complete().expect(409);
+    t.storage.read = read;
+    const [rowB] = await t.db
+      .select()
+      .from(documents)
+      .where(eq(documents.id, b.id));
+    expect(rowB?.status).toBe('pending_upload'); // still the new claimant's to finish
+    expect(t.storage.objects.has(`${b.key}.verified`)).toBe(true);
+    expect(t.storage.objects.has(b.key)).toBe(true);
   });
 
   it('ignores a file swapped in through the still-valid upload link', async () => {
