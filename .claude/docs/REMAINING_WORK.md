@@ -77,6 +77,12 @@ Follow-ups from the security review of 2026-12-15 (all Low; branch `fix/upload-c
 - [x] The DNS pre-check in the page fetcher is outside the 60 s deadline; check `deadline.aborted` before each hop.
 - [x] `NODE_ENV=test` is accepted only under the test runner, and the API logs a start-up warning naming each
   active dev-only provider (2026-12-17). Still to do at deploy (D5): pin `NODE_ENV=production` in the manifest.
+- [ ] (review of 2026-12-17, fix before a real deployment) A rejected upload marks the row `rejected` first and
+  deletes its objects after; a storage error in between leaves the file in the bucket and nothing cleans it up.
+  Delete best-effort in the `rejected` early return of `completeUpload`, or sweep objects of rejected rows.
+- [ ] (review of 2026-12-17) The size-mismatch `reject()` for an unclaimed upload is unconditional; make it a
+  conditional update and delete only when it matched. A `claim_token` column would be cleaner than `updatedAt`.
+- [ ] The review harness matches the `*.e2e-spec.ts` glob: a CI run with `HARNESS=1` would hang. Rename it.
 - [ ] Two worker replicas could race when a queue's policy changes; a request refused by the `exclusive` policy
   waits for the 45-minute sweep. Bucket lifecycle rule for upload keys without `.verified` (D10).
 
