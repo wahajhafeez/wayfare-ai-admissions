@@ -1,4 +1,4 @@
-import { assertNotProduction, parseEnv } from './env.js';
+import { assertNotProduction, devOnlyProviders, parseEnv } from './env.js';
 
 const required = {
   DATABASE_URL: 'postgres://x@localhost/x',
@@ -32,6 +32,19 @@ describe('parseEnv', () => {
     expect(() =>
       assertNotProduction({ NODE_ENV: 'development' }, 'X'),
     ).not.toThrow();
+  });
+
+  it('accepts NODE_ENV=test only under the test runner', () => {
+    expect(parseEnv({ ...required, NODE_ENV: 'test' }).NODE_ENV).toBe('test');
+    vi.stubEnv('VITEST', '');
+    try {
+      expect(() => parseEnv({ ...required, NODE_ENV: 'test' })).toThrow(
+        /only for the automated tests/,
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(devOnlyProviders(parseEnv(base))).toHaveLength(3);
   });
 
   it('requires a key for Gemini', () => {

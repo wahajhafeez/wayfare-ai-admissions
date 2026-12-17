@@ -256,6 +256,22 @@ describe('Documents (e2e)', () => {
     const busy = await u.complete().expect(409);
     expect(busy.body.error.message).toMatch(/still being checked/);
 
+    // The claiming request died minutes ago: the next call takes over and finishes the check.
+    const dead = await upload(auth, passport(PDF), PDF);
+    await t.db
+      .update(documents)
+      .set({
+        storageKey: `${dead.key}.verified`,
+        updatedAt: new Date(Date.now() - 3 * 60_000),
+      })
+      .where(eq(documents.id, dead.id));
+    await dead.complete().expect(200);
+    expect(t.storage.objects.has(`${dead.key}.verified`)).toBe(true);
+    await http()
+      .delete(`${D}/${dead.id}`)
+      .set('Authorization', auth)
+      .expect(204);
+
     // Deleting removes the upload key and the verified copy, whichever the row points at.
     t.storage.simulateUpload(`${u.key}.verified`, PDF);
     await http().delete(`${D}/${u.id}`).set('Authorization', auth).expect(204);

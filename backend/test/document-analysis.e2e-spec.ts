@@ -339,7 +339,10 @@ describe('Document analysis (e2e)', () => {
     );
     await t.db
       .update(documents)
-      .set({ createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000) })
+      .set({
+        createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000),
+        updatedAt: new Date(Date.now() - 2 * 60 * 60 * 1000),
+      })
       .where(eq(documents.id, created.document.id));
 
     const handlers = new JobHandlers(

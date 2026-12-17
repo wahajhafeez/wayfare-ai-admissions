@@ -269,6 +269,8 @@ export class HttpPageFetcher implements PageFetcher {
   private async get(url: string, deadline: AbortSignal) {
     let current = new URL(url);
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+      // The DNS check below is not covered by the request's signal, so the deadline is checked here.
+      deadline.throwIfAborted();
       if (!(await this.isSafe(current)))
         return { ok: false as const, status: 0, tooLarge: false };
       const res = await this.once(current, deadline);

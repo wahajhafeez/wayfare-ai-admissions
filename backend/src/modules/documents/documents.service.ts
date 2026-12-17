@@ -24,13 +24,14 @@ import { sniffContentType } from '../../storage/sniff.js';
 import { AuditService } from '../audit/audit.service.js';
 import { ProfilesService } from '../profiles/profiles.service.js';
 import { toDocument } from './documents.mapper.js';
+import { documentObjectKeys, VERIFIED_SUFFIX } from './storage-keys.js';
 import { DocumentsRepository } from './documents.repository.js';
 
 const UPLOAD_URL_TTL_SECONDS = 10 * 60;
 const DOWNLOAD_URL_TTL_SECONDS = 5 * 60;
 const STALE_PENDING_MS = 60 * 60 * 1000;
-/** The verified copy lives next to the upload key; no upload link is ever signed for it. */
-const VERIFIED_SUFFIX = '.verified';
+/** A claim older than this was left behind by a crashed request and may be taken over. */
+const STALE_CLAIM_MS = 2 * 60 * 1000;
 
 const notFound = (what = 'Document') =>
   new AppException(
@@ -141,9 +142,17 @@ export class DocumentsService {
       ERROR_CODES.UPLOAD_INCOMPLETE,
       'This file is still being checked. Try again in a moment.',
     );
-    if (doc.storageKey.endsWith(VERIFIED_SUFFIX)) throw stillChecking;
+    let uploadKey = doc.storageKey;
+    if (uploadKey.endsWith(VERIFIED_SUFFIX)) {
+      // Claimed by another request. If that was moments ago it is still working; if it has been
+      // minutes, that request died (crash, lost DB write): drop its copy and take over.
+      if (Date.now() - doc.updatedAt.getTime() < STALE_CLAIM_MS)
+        throw stillChecking;
+      [uploadKey] = documentObjectKeys(doc.storageKey);
+      await this.storage.delete(doc.storageKey).catch(() => undefined);
+      await this.repo.update(doc.id, { storageKey: uploadKey });
+    }
 
-    const uploadKey = doc.storageKey;
     const size = await this.storage.size(uploadKey);
     if (size === null) {
       throw new AppException(
@@ -231,16 +240,10 @@ export class DocumentsService {
     return toDocument(updated);
   }
 
-  /**
-   * Removes everything stored for a document: its current key and the other key of the pair
-   * (upload key / verified copy), so no clean-up path can leave a copy of a passport behind.
-   */
+  /** Removes everything stored for a document (upload key and verified copy). */
   private async deleteObjects(doc: Pick<DocumentRow, 'storageKey'>) {
-    const base = doc.storageKey.endsWith(VERIFIED_SUFFIX)
-      ? doc.storageKey.slice(0, -VERIFIED_SUFFIX.length)
-      : doc.storageKey;
-    await this.storage.delete(base);
-    await this.storage.delete(`${base}${VERIFIED_SUFFIX}`);
+    for (const key of documentObjectKeys(doc.storageKey))
+      await this.storage.delete(key);
   }
 
   async list(userId: string): Promise<DocumentDto[]> {

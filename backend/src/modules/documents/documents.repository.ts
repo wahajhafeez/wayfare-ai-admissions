@@ -101,7 +101,9 @@ export class DocumentsRepository {
           eq(documents.profileId, profileId),
           eq(documents.status, 'pending_upload'),
           isNull(documents.deletedAt),
-          lt(documents.createdAt, olderThan),
+          // updatedAt, not createdAt: claiming an upload for verification touches the row, so a
+          // check that has just started is never swept from under itself.
+          lt(documents.updatedAt, olderThan),
         ),
       );
   }
@@ -125,7 +127,9 @@ export class DocumentsRepository {
         and(
           eq(documents.status, 'pending_upload'),
           isNull(documents.deletedAt),
-          lt(documents.createdAt, olderThan),
+          // updatedAt, not createdAt: claiming an upload for verification touches the row, so a
+          // check that has just started is never swept from under itself.
+          lt(documents.updatedAt, olderThan),
         ),
       )
       .orderBy(documents.createdAt)
