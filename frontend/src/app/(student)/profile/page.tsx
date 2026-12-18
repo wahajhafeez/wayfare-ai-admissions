@@ -53,10 +53,10 @@ function Step({
   summary: string;
   children: ReactNode;
 }) {
-  // Open while there is something to fill in; folds to a one-line summary once saved. The student
-  // can always open it again (a native <details>, so it works without JavaScript).
+  // Always open: saving one qualification must not hide the form for the next one (Wahaj,
+  // 2026-12-18). The student can fold a step by hand; it then shows its one-line summary.
   return (
-    <details id={id} open={!done} className="group scroll-mt-20 rounded-xl border border-line bg-white">
+    <details id={id} open className="group scroll-mt-20 rounded-xl border border-line bg-white">
       <summary className="flex cursor-pointer list-none items-center gap-3 rounded-xl p-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/40">
         <span
           aria-hidden
@@ -70,7 +70,7 @@ function Step({
         </span>
         <StatusTag tone={done ? 'ok' : 'progress'}>{done ? 'Done' : 'To do'}</StatusTag>
         <span aria-hidden className="text-sm text-teal group-open:hidden">
-          {done ? 'Edit' : 'Open'}
+          Open
         </span>
       </summary>
       <div className="border-t border-line p-5">{children}</div>
