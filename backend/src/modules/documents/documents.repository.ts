@@ -118,6 +118,22 @@ export class DocumentsRepository {
     return row;
   }
 
+  /** Rejected uploads whose files may still be in the bucket (maintenance job), oldest first. */
+  listStaleRejected(olderThan: Date, limit: number): Promise<DocumentRow[]> {
+    return this.db
+      .select()
+      .from(documents)
+      .where(
+        and(
+          eq(documents.status, 'rejected'),
+          isNull(documents.deletedAt),
+          lt(documents.updatedAt, olderThan),
+        ),
+      )
+      .orderBy(documents.updatedAt)
+      .limit(limit);
+  }
+
   /** Abandoned uploads across all students (maintenance job), oldest first. */
   listAllStalePending(olderThan: Date, limit: number): Promise<DocumentRow[]> {
     return this.db

@@ -140,7 +140,12 @@ export class DocumentsService {
       if (doc.status === 'rejected') {
         // The row is marked rejected before its objects are deleted, so a storage error at that
         // moment could leave the file behind. Every later call cleans up again (best effort).
-        await this.deleteObjects(doc).catch(() => undefined);
+        await this.deleteObjects(doc).catch((error: unknown) =>
+          this.logger.warn(
+            { documentId: doc.id, error: String(error) },
+            'Could not delete a rejected upload; the maintenance job will retry',
+          ),
+        );
         throw this.unsupported(doc.rejectionReason ?? 'This file was rejected');
       }
       return toDocument(doc); // idempotent
@@ -212,7 +217,7 @@ export class DocumentsService {
         rejectionReason: why,
       });
       if (!rejected) throw stillChecking; // lost the claim: touch nothing
-      await this.deleteObjects(claim);
+      // Audit first, so a storage error can't skip the record of the rejection.
       await this.audit.record({
         action: 'document.rejected',
         actorUserId: userId,
@@ -222,6 +227,14 @@ export class DocumentsService {
         ip: meta.ip,
         requestId: meta.requestId,
       });
+      // If the file can't be removed right now, the student still gets the real answer; a later
+      // call and the maintenance job (discardAbandonedUploads) remove what is left.
+      await this.deleteObjects(claim).catch((error: unknown) =>
+        this.logger.warn(
+          { documentId: doc.id, error: String(error) },
+          'Could not delete a rejected upload; the maintenance job will retry',
+        ),
+      );
       throw this.unsupported(why);
     }
 
@@ -259,8 +272,13 @@ export class DocumentsService {
 
   /** Removes everything stored for a document (upload key and verified copy). */
   private async deleteObjects(doc: Pick<DocumentRow, 'storageKey'>) {
-    for (const key of documentObjectKeys(doc.storageKey))
-      await this.storage.delete(key);
+    // Both keys are always attempted: a failure on one must not leave the other behind.
+    const results = await Promise.allSettled(
+      documentObjectKeys(doc.storageKey).map((key) => this.storage.delete(key)),
+    );
+    const failed = results.find((r) => r.status === 'rejected');
+    if (failed)
+      throw new Error(`Could not delete stored file: ${String(failed.reason)}`);
   }
 
   async list(userId: string): Promise<DocumentDto[]> {
@@ -337,10 +355,14 @@ export class DocumentsService {
     now = new Date(),
     batchSize = 200,
   ): Promise<number> {
-    const stale = await this.repo.listAllStalePending(
-      new Date(now.getTime() - STALE_PENDING_MS),
-      batchSize,
-    );
+    const cutoff = new Date(now.getTime() - STALE_PENDING_MS);
+    // Rejected uploads too: their file is deleted when they are rejected, but if storage failed at
+    // that moment (or the still-valid upload link was used again) a file can be left behind, and
+    // nobody may ever call `complete` for that row again. The cutoff is longer than the link's life.
+    const stale = [
+      ...(await this.repo.listAllStalePending(cutoff, batchSize)),
+      ...(await this.repo.listStaleRejected(cutoff, batchSize)),
+    ];
     let removed = 0;
     for (const doc of stale) {
       try {
