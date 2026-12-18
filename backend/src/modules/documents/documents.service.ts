@@ -137,8 +137,12 @@ export class DocumentsService {
   ): Promise<DocumentDto> {
     const doc = await this.findOwnedOrThrow(userId, id);
     if (doc.status !== 'pending_upload') {
-      if (doc.status === 'rejected')
+      if (doc.status === 'rejected') {
+        // The row is marked rejected before its objects are deleted, so a storage error at that
+        // moment could leave the file behind. Every later call cleans up again (best effort).
+        await this.deleteObjects(doc).catch(() => undefined);
         throw this.unsupported(doc.rejectionReason ?? 'This file was rejected');
+      }
       return toDocument(doc); // idempotent
     }
     const stillChecking = new AppException(
@@ -163,16 +167,8 @@ export class DocumentsService {
         "We haven't received the file yet",
       );
     }
-    // Checked before anything is read into memory. Only an unclaimed upload is rejected here; a
-    // take-over goes through the claim first.
-    if (size !== doc.sizeBytes && !takingOver)
-      return this.reject(
-        doc,
-        userId,
-        meta,
-        'The uploaded file does not match what was declared',
-      );
-
+    // A wrong size is rejected below without reading the object, but only after the claim, so the
+    // rejection is one conditional write like every other outcome.
     const claim = await this.repo.claimForVerification(
       doc.id,
       takingOver
@@ -326,29 +322,6 @@ export class DocumentsService {
     const doc = profileId && (await this.repo.findOwned(profileId, id));
     if (!doc) throw notFound();
     return doc;
-  }
-
-  private async reject(
-    doc: DocumentRow,
-    userId: string,
-    meta: RequestMeta,
-    reason: string,
-  ): Promise<never> {
-    await this.deleteObjects(doc);
-    await this.repo.update(doc.id, {
-      status: 'rejected',
-      rejectionReason: reason,
-    });
-    await this.audit.record({
-      action: 'document.rejected',
-      actorUserId: userId,
-      entityType: 'document',
-      entityId: doc.id,
-      metadata: { reason },
-      ip: meta.ip,
-      requestId: meta.requestId,
-    });
-    throw this.unsupported(reason);
   }
 
   private unsupported(reason: string) {
