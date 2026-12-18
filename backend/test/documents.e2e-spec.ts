@@ -334,6 +334,23 @@ describe('Documents (e2e)', () => {
     expect(t.storage.objects.has(b.key)).toBe(true);
   });
 
+  it('cleans up again when a rejected file could not be deleted the first time', async () => {
+    const { auth } = await signUpStudent(t.app);
+    const u = await upload(auth, passport(HTML), HTML);
+    // Storage fails exactly when the rejected file should be removed.
+    const del = t.storage.delete.bind(t.storage);
+    t.storage.delete = async () => {
+      throw new Error('storage blip');
+    };
+    await u.complete().expect(500);
+    t.storage.delete = del;
+    expect(t.storage.objects.size).toBeGreaterThan(0); // left behind for now
+    // The row is already rejected; the next call removes what was left.
+    await u.complete().expect(422);
+    expect(t.storage.objects.has(u.key)).toBe(false);
+    expect(t.storage.objects.has(`${u.key}.verified`)).toBe(false);
+  });
+
   it('ignores a file swapped in through the still-valid upload link', async () => {
     const { auth } = await signUpStudent(t.app);
     const u = await upload(auth, passport(PDF), PDF);
