@@ -6,6 +6,7 @@ import {
 import { and, eq } from 'drizzle-orm';
 import request from 'supertest';
 import { auditLogs, documents, users } from '../src/database/schema/index.js';
+import { DocumentsService } from '../src/modules/documents/documents.service.js';
 import { signUpStudent } from './factories/users.js';
 import { createTestApp, type TestApp } from './helpers/test-app.js';
 
@@ -334,21 +335,46 @@ describe('Documents (e2e)', () => {
     expect(t.storage.objects.has(b.key)).toBe(true);
   });
 
-  it('cleans up again when a rejected file could not be deleted the first time', async () => {
+  it('still answers "rejected" when the file can\'t be deleted, and cleans up later', async () => {
     const { auth } = await signUpStudent(t.app);
-    const u = await upload(auth, passport(HTML), HTML);
-    // Storage fails exactly when the rejected file should be removed.
-    const del = t.storage.delete.bind(t.storage);
-    t.storage.delete = async () => {
-      throw new Error('storage blip');
+    const failing = async (run: () => Promise<unknown>) => {
+      const del = t.storage.delete.bind(t.storage);
+      t.storage.delete = async () => {
+        throw new Error('storage blip');
+      };
+      try {
+        await run();
+      } finally {
+        t.storage.delete = del;
+      }
     };
-    await u.complete().expect(500);
-    t.storage.delete = del;
+
+    // Storage fails exactly when the rejected file should be removed: the student still gets the
+    // real answer and the rejection is on record.
+    const u = await upload(auth, passport(HTML), HTML);
+    await failing(() => u.complete().expect(422));
     expect(t.storage.objects.size).toBeGreaterThan(0); // left behind for now
-    // The row is already rejected; the next call removes what was left.
+    const audits = await t.db
+      .select()
+      .from(auditLogs)
+      .where(eq(auditLogs.entityId, u.id));
+    expect(audits.map((a) => a.action)).toContain('document.rejected');
+    // The next call removes what was left.
     await u.complete().expect(422);
-    expect(t.storage.objects.has(u.key)).toBe(false);
-    expect(t.storage.objects.has(`${u.key}.verified`)).toBe(false);
+    expect(t.storage.objects.size).toBe(0);
+
+    // And if the student never comes back, the maintenance job does it.
+    const v = await upload(auth, passport(HTML), HTML);
+    await failing(() => v.complete().expect(422));
+    expect(t.storage.objects.size).toBeGreaterThan(0);
+    const service = t.app.get(DocumentsService);
+    expect(await service.discardAbandonedUploads()).toBe(0); // not old enough yet
+    expect(
+      await service.discardAbandonedUploads(
+        new Date(Date.now() + 2 * 3_600_000),
+      ),
+    ).toBeGreaterThanOrEqual(1);
+    expect(t.storage.objects.size).toBe(0);
   });
 
   it('ignores a file swapped in through the still-valid upload link', async () => {
