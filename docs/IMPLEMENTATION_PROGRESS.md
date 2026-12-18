@@ -354,3 +354,14 @@ backend unit 77 · backend e2e 79 · frontend 39.
   under Vitest; start-up warning for dev-only providers.
 - `start-demo.cmd` ran end to end on the Windows machine on 2026-12-15 (logs in `demo-logs/`): web on :3217,
   API and worker from compiled builds, ngrok link written to `demo-url.txt`.
+
+## 2026-12-18 — Task board, profile steps, rejected-upload clean-up
+
+Branches `feat/tasks-board-profile-steps` and `fix/rejected-upload-cleanup`, both passed by the security agent and
+merged into `stage`. Checks (Linux copy): typecheck, lint, `next build` (fonts stubbed), shared 24 · backend unit 77 ·
+backend e2e 81 · frontend 42.
+
+- Web: `/tasks` is a board (`features/roadmap/task-views.ts`, 3 unit tests) with `?view=weeks`; task reasoning and
+  source sit in a `<details>`; `/profile` is three numbered steps that fold to a summary; status tags don't wrap.
+- Backend: `completeUpload` cleans a rejected row's objects on every call; the unconditional `reject()` is gone.
+- The review harness seeds a third TEST student with a shortlist, the test assessment and a roadmap.

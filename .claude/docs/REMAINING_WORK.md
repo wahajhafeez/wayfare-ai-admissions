@@ -12,9 +12,11 @@ and update `docs/IMPLEMENTATION_PROGRESS.md`.
 - [x] Journey: dashboard with the next step, a 5-step stepper, at-a-glance tiles and "what needs you"; a
   next-step bar at the end of every student page; navigation that marks the current page and scrolls on phones;
   loading skeletons (branch `feat/student-journey-ux`, 2026-12-17). Logic in `frontend/src/features/journey/`.
-- [ ] Still rough: the profile page is one long page of forms (split into steps or collapse saved sections);
-  the documents upload has no drag-and-drop; `/tasks` is a list, not the board from the prototype; the landing
-  page (`/`) is a placeholder; admin screens were not touched.
+- [x] Task board (To do / In progress / Done, with a by-week view) and the profile as three folding steps
+  (branch `feat/tasks-board-profile-steps`, 2026-12-18).
+- [ ] Still rough: a profile step folds as soon as its first save lands (check that this feels right when adding
+  several qualifications); the documents upload has no drag-and-drop; the landing page (`/`) is a placeholder;
+  the sign-in / sign-up pages and all admin screens were not touched.
 - [ ] Look at it in a real browser on the Windows machine with Docker data (so far checked on the review
   harness with TEST data, desktop 1100 px and phone 390 px).
 
@@ -77,11 +79,15 @@ Follow-ups from the security review of 2026-12-15 (all Low; branch `fix/upload-c
 - [x] The DNS pre-check in the page fetcher is outside the 60 s deadline; check `deadline.aborted` before each hop.
 - [x] `NODE_ENV=test` is accepted only under the test runner, and the API logs a start-up warning naming each
   active dev-only provider (2026-12-17). Still to do at deploy (D5): pin `NODE_ENV=production` in the manifest.
-- [ ] (review of 2026-12-17, fix before a real deployment) A rejected upload marks the row `rejected` first and
-  deletes its objects after; a storage error in between leaves the file in the bucket and nothing cleans it up.
-  Delete best-effort in the `rejected` early return of `completeUpload`, or sweep objects of rejected rows.
-- [ ] (review of 2026-12-17) The size-mismatch `reject()` for an unclaimed upload is unconditional; make it a
-  conditional update and delete only when it matched. A `claim_token` column would be cleaner than `updatedAt`.
+- [x] (review of 2026-12-17) Rejected uploads: every later `complete` call deletes what was left, and a size
+  mismatch now goes through the claim like every other outcome (branch `fix/rejected-upload-cleanup`, 2026-12-18).
+- [ ] (review of 2026-12-18, do next) If the first delete fails and the student never calls `complete` again, the
+  rejected file stays. In the maintenance job also sweep `status='rejected' AND deletedAt IS NULL AND updatedAt <
+  cutoff` with the existing `deleteObjects` loop. `backend/src/modules/documents/documents.service.ts`.
+- [ ] (review of 2026-12-18) `deleteObjects` stops at the first failing key: try both (`Promise.allSettled`) and log.
+  Record the `document.rejected` audit row before deleting, so a storage error can't skip it.
+- [ ] (review of 2026-12-18) `POST /documents/:id/complete` has no throttle (goes with the global throttle item).
+- [ ] A `claim_token` column would be cleaner than fencing on `updatedAt`.
 - [ ] The review harness matches the `*.e2e-spec.ts` glob: a CI run with `HARNESS=1` would hang. Rename it.
 - [ ] Two worker replicas could race when a queue's policy changes; a request refused by the `exclusive` policy
   waits for the 45-minute sweep. Bucket lifecycle rule for upload keys without `.verified` (D10).
