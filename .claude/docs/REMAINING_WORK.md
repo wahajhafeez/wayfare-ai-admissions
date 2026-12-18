@@ -14,9 +14,10 @@ and update `docs/IMPLEMENTATION_PROGRESS.md`.
   loading skeletons (branch `feat/student-journey-ux`, 2026-12-17). Logic in `frontend/src/features/journey/`.
 - [x] Task board (To do / In progress / Done, with a by-week view) and the profile as three folding steps
   (branch `feat/tasks-board-profile-steps`, 2026-12-18).
-- [ ] Still rough: a profile step folds as soon as its first save lands (check that this feels right when adding
-  several qualifications); the documents upload has no drag-and-drop; the landing page (`/`) is a placeholder;
-  the sign-in / sign-up pages and all admin screens were not touched.
+- [x] Landing page, sign-in / sign-up layout, and profile steps that stay open after a save (Wahaj's call)
+  (branch `feat/landing-auth-ux`, 2026-12-18).
+- [ ] Still rough: the documents upload has no drag-and-drop; the document reading (review) screen, the match
+  detail page and all admin screens were not touched.
 - [ ] Look at it in a real browser on the Windows machine with Docker data (so far checked on the review
   harness with TEST data, desktop 1100 px and phone 390 px).
 
@@ -81,11 +82,11 @@ Follow-ups from the security review of 2026-12-15 (all Low; branch `fix/upload-c
   active dev-only provider (2026-12-17). Still to do at deploy (D5): pin `NODE_ENV=production` in the manifest.
 - [x] (review of 2026-12-17) Rejected uploads: every later `complete` call deletes what was left, and a size
   mismatch now goes through the claim like every other outcome (branch `fix/rejected-upload-cleanup`, 2026-12-18).
-- [ ] (review of 2026-12-18, do next) If the first delete fails and the student never calls `complete` again, the
-  rejected file stays. In the maintenance job also sweep `status='rejected' AND deletedAt IS NULL AND updatedAt <
-  cutoff` with the existing `deleteObjects` loop. `backend/src/modules/documents/documents.service.ts`.
-- [ ] (review of 2026-12-18) `deleteObjects` stops at the first failing key: try both (`Promise.allSettled`) and log.
-  Record the `document.rejected` audit row before deleting, so a storage error can't skip it.
+- [x] (review of 2026-12-18) The maintenance job sweeps rejected uploads older than an hour; `deleteObjects` always
+  tries both keys; the rejection is audited before the delete (branch `fix/rejected-upload-sweep`, 2026-12-18).
+- [ ] (review of 2026-12-18) The sweep is sequential, up to 400 rows per run, with no time budget: during a
+  storage outage `maintenance.cleanup` can outlive its 600 s expiry and overlap the next run. Stop the loop at
+  about 5 minutes or after N failures in a row, and run `failStuckAnalyses` before the sweep.
 - [ ] (review of 2026-12-18) `POST /documents/:id/complete` has no throttle (goes with the global throttle item).
 - [ ] A `claim_token` column would be cleaner than fencing on `updatedAt`.
 - [ ] The review harness matches the `*.e2e-spec.ts` glob: a CI run with `HARNESS=1` would hang. Rename it.

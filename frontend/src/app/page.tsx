@@ -13,7 +13,7 @@ const STEPS = [
 const PROMISES = [
   ['Checked on official pages', 'Every requirement and deadline links to its source and shows when it was last verified.'],
   ['Honest about what it doesn’t know', 'When a rule can’t be checked for you, Wayfare says “uncertain” and tells you why.'],
-  ['Your documents stay yours', 'Files go to private storage. Nothing is read by AI without your consent, and you confirm what it reads.'],
+  ['Your documents stay yours', 'Files go to private storage. Nothing is read by AI without your consent, and you can check and correct what it reads.'],
 ] as const;
 
 const primary =
