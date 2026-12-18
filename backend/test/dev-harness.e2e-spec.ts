@@ -38,7 +38,26 @@ describe.runIf(process.env.HARNESS === '1')('dev harness', () => {
           sequence: 1,
           dependsOnStepIds: [],
         });
-    await setUpStudent(t.app, { ielts: 7 }); // student2@example.com
+    await setUpStudent(t.app, { ielts: 7 }); // student2@example.com: profile only
+    // student3@example.com: further along (a program on the list, the test assessment, a roadmap
+    // with one task in progress), so the roadmap and task screens have something to show.
+    const far = await setUpStudent(t.app, { ielts: 7 });
+    const as = (r: request.Test) => r.set('Authorization', far.auth);
+    await as(http().put(`/api/v1/matches/${a.program.id}/shortlist`));
+    const pay = await as(
+      http().post('/api/v1/billing/assessment/checkout'),
+    ).set('Idempotency-Key', 'harness-checkout');
+    await as(
+      http().post(
+        `/api/v1/billing/assessment/test-payments/${pay.body.id}/complete`,
+      ),
+    );
+    const built = await as(http().post('/api/v1/roadmap'));
+    const first = built.body.roadmap?.tasks?.[0]?.id;
+    if (first)
+      await as(http().patch(`/api/v1/roadmap/tasks/${first}`)).send({
+        status: 'in_progress',
+      });
     // Loopback only: the seeded accounts use the fixed test password from the factories.
     await t.app.listen(4000, '127.0.0.1');
     console.log('HARNESS READY', step.status);
