@@ -18,12 +18,12 @@ pnpm run setup
 ```
 
 `pnpm run setup` (scripts/setup.mjs): copies `.env` files if missing (never overwrites), checks
-Docker, runs `db:up` (Postgres+pgvector :5433, MinIO :9000, console :9001), waits for Postgres,
+Docker, runs `db:up` (Postgres+pgvector :5434, MinIO :9000, console :9001), waits for Postgres,
 builds `shared`, applies migrations. Safe to re-run.
 
 `pnpm run doctor` (scripts/doctor.mjs) checks Node/pnpm versions, dependencies, env files, the shared
 build, Docker and its containers, the database connection (and whether something other than Docker
-holds port 5433), migrations, MinIO, and whether the API and web app are up — each with the fix.
+holds port 5434), migrations, MinIO, and whether the API and web app are up — each with the fix.
 
 `pnpm run db:migrate` (backend/scripts/migrate.mjs) applies migrations and prints the real
 reason when it can't (drizzle-kit's own `migrate` exits silently on connection errors).

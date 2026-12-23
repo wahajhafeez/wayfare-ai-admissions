@@ -12,8 +12,10 @@ services:
       POSTGRES_PASSWORD: wayfare
       POSTGRES_DB: wayfare
     ports:
-      # 5433 on your Mac so it never clashes with a locally installed Postgres on 5432.
-      - "5433:5432"
+      # 5434 on the host: 5432 clashes with a locally installed Postgres, and 5433 was taken on a
+      # Windows laptop by WSL2's localhost relay (wslrelay.exe forwarding a Postgres inside WSL),
+      # which wins over Docker's binding for 127.0.0.1 connections.
+      - "5434:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
