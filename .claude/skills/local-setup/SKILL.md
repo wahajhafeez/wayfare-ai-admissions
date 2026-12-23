@@ -17,7 +17,7 @@ pnpm run setup
 ```
 `setup` (scripts/setup.mjs) does, and stops at the first failure with a hint:
 1. copies `backend/.env.example → backend/.env` and `frontend/.env.example → frontend/.env.local` if missing (never overwrites);
-2. checks Docker; 3. `pnpm run db:up` (Postgres 17 + pgvector on **5433**, MinIO on **9000/9001**, creates the private bucket);
+2. checks Docker; 3. `pnpm run db:up` (Postgres 17 + pgvector on **5434**, MinIO on **9000/9001**, creates the private bucket);
 4. builds `@wayfare/shared`; 5. applies migrations (`pnpm run db:migrate`).
 
 Create an admin (credentials from env, never typed into chat or committed):
@@ -48,7 +48,7 @@ then `pnpm run llm:check`. Free tier → SAMPLE documents only.
 ## Troubleshooting order
 1. `pnpm run doctor` — fix the first red line, re-run.
 2. Docker down → open Docker Desktop, `pnpm run db:up`.
-3. Port busy (3000/4000/5433/9000) → find the process (`lsof -i :4000`), stop it, or change `PORT`/`API_URL` together.
+3. Port busy (3000/4000/5434/9000) → find the process (`lsof -i :4000`), stop it, or change `PORT`/`API_URL` together.
 4. Schema errors (`relation … does not exist`) → `pnpm run db:migrate`.
 5. Stale shared types → `pnpm run build:shared`.
 6. Start over locally (destroys local data): `pnpm run db:down`, `docker volume rm` the `pgdata`/`miniodata`
@@ -60,4 +60,4 @@ More symptoms: `.claude/docs/GOTCHAS.md`. If none match, ask for the exact error
   (except `.env.example`). Then follow "First time" above.
 - Local database contents don't travel with the code. To keep entered admin data:
   `docker exec <postgres-container> pg_dump -U wayfare wayfare > wayfare.sql` on the old machine,
-  `psql postgres://wayfare:wayfare@localhost:5433/wayfare < wayfare.sql` on the new one (after `db:up`, before `db:migrate`).
+  `psql postgres://wayfare:wayfare@localhost:5434/wayfare < wayfare.sql` on the new one (after `db:up`, before `db:migrate`).

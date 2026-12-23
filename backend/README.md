@@ -11,7 +11,7 @@ Part of the Wayfare monorepo — see the root `README.md` and `.claude/docs/HAND
 | Dependency | Local default | How |
 |---|---|---|
 | Node 22+, pnpm 12 | — | `node -v`, `pnpm -v` |
-| PostgreSQL 17 + pgvector | Docker, `localhost:5433`, db/user/pass `wayfare` | `pnpm run db:up` (repo root) |
+| PostgreSQL 17 + pgvector | Docker, `localhost:5434`, db/user/pass `wayfare` | `pnpm run db:up` (repo root) |
 | S3 storage | MinIO in Docker, `localhost:9000` (console 9001), bucket `wayfare-documents` | `pnpm run db:up` creates the bucket |
 | `@wayfare/shared` built | — | `pnpm run build:shared` |
 | `backend/.env` | copied from `.env.example` | `pnpm run setup` (never overwrites) |
@@ -21,7 +21,7 @@ Part of the Wayfare monorepo — see the root `README.md` and `.claude/docs/HAND
 | Variable | Default / example | Notes |
 |---|---|---|
 | `PORT` | `4000` | API port |
-| `DATABASE_URL` | `postgres://wayfare:wayfare@localhost:5433/wayfare` | |
+| `DATABASE_URL` | `postgres://wayfare:wayfare@localhost:5434/wayfare` | |
 | `SESSION_TTL_DAYS` | `30` | absolute session expiry |
 | `AUTH_RATE_LIMIT_PER_MINUTE` | `20` | sign-in/up per IP |
 | `TRUST_PROXY_HOPS` | `0` | set to 1 behind the Next.js server/proxy in production |

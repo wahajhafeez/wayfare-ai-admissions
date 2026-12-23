@@ -365,3 +365,11 @@ backend e2e 81 · frontend 42.
   source sit in a `<details>`; `/profile` is three numbered steps that fold to a summary; status tags don't wrap.
 - Backend: `completeUpload` cleans a rejected row's objects on every call; the unconditional `reject()` is gone.
 - The review harness seeds a third TEST student with a shortlist, the test assessment and a roadmap.
+
+## 2026-12-20 — local DB port moved to 5434 (`chore/db-port-5434`)
+
+- `docker-compose.yml` maps Postgres to host port **5434** (was 5433). On the new Windows laptop 5433 was held first by a
+  Windows PostgreSQL 18 service and then by `wslrelay.exe` (WSL2 forwarding a Postgres inside WSL), whose `127.0.0.1`
+  binding beats Docker's `0.0.0.0` one, so the API saw `Connection terminated unexpectedly` while the container was healthy.
+- `backend/.env.example`, READMEs, HANDOFF, GOTCHAS (new row), DEVELOPMENT_GUIDELINES and the `local-setup` skill updated.
+  Existing checkouts: change `DATABASE_URL` in `backend/.env` to `:5434`, then `pnpm run db:up` (recreates the port mapping).

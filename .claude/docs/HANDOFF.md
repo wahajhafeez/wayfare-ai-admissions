@@ -82,7 +82,7 @@ Something broken? `pnpm run doctor` and fix top to bottom. Full detail: skill `l
 |---|---|---|
 | Web | http://localhost:3000 | `frontend/.env.local` → `API_URL=http://localhost:4000/api/v1` |
 | API | http://localhost:4000/api/v1 | `backend/.env` |
-| Postgres 17 + pgvector | `localhost:5433` (user/pass/db `wayfare`) | 5433 so it never clashes with a local 5432 |
+| Postgres 17 + pgvector | `localhost:5434` (user/pass/db `wayfare`) | 5434: 5432 clashes with a local Postgres, 5433 with WSL2's localhost relay on Windows |
 | MinIO (S3) | API `:9000`, console http://localhost:9001 | user `wayfare` / `wayfare-dev-secret` (local only) |
 
 AI reading: `LLM_PROVIDER=fake` works with no key (placeholder readings). For real reading set

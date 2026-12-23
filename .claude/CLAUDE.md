@@ -110,7 +110,7 @@ wayfare ai admisions/            # repo root (pnpm workspace)
 ├── shared/                      # @wayfare/shared — zod contracts, enums, API types   (README.md)
 ├── scripts/                     # setup.mjs, doctor.mjs, docker-check.mjs, create-bucket.mjs
 ├── docs/                        # living documentation (keep updated) + PHASE_2_BACKLOG.md + samples/
-└── docker-compose.yml           # local Postgres+pgvector (5433) and MinIO (9000/9001)
+└── docker-compose.yml           # local Postgres+pgvector (5434) and MinIO (9000/9001)
 ```
 
 Create folders only when the first file needs them. Don't pre-create empty structure.
