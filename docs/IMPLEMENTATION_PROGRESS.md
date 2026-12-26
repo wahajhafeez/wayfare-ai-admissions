@@ -431,7 +431,10 @@ backend e2e 81 · frontend 42.
 
 - Programs, sources and universities lists page through the API's cursor (`?cursor=`, 100 rows a page) with
   "Next page →" and "← First page" links; filters stay in the URL and reset the cursor (`pager.tsx`).
-- `POST /admin/programs/:id/reactivate { note }`: only from `needs_reverification`; audit row `program.reactivated` and
-  a `verified` verification-log entry carrying the admin's note. The program page shows a notice with the form while the
+- `POST /admin/programs/:id/reactivate { note }`: only from `needs_reverification` and only once every cited source is
+  active and fresh again (409 names the blocking sources — review 2026-12-26); conditional status update; audit row
+  `program.reactivated` (note + sources checked) and a `verified` verification-log entry with the note, filed under the
+  source whose change flagged the program so its history shows flag and resolution together. The program page shows a notice with the form while the
   program is flagged (students meanwhile see every verdict as "uncertain", unchanged).
-- Tests: verification e2e extended (note required, log entry, 409 when not flagged). Frontend typecheck/lint green.
+- Tests: verification e2e extended (refused while the source is unverified, note required, log + audit rows, 409 when
+  not flagged, 403 student, 404 unknown). Frontend typecheck/lint green.

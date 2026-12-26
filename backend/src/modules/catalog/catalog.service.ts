@@ -67,6 +67,13 @@ interface PageQuery {
   limit: number;
 }
 
+const notFlagged = () =>
+  new AppException(
+    HttpStatus.CONFLICT,
+    ERROR_CODES.CONFLICT,
+    'Only a program that needs re-verification can be set active this way.',
+  );
+
 const notFound = (what: string) =>
   new AppException(
     HttpStatus.NOT_FOUND,
@@ -375,32 +382,71 @@ export class CatalogService {
 
   /**
    * The admin re-checked every fact of a program the re-verification job flagged, and sets it active
-   * again. Only from `needs_reverification` (an edit form handles every other status change), with a
-   * note that goes into the verification log beside the job's own "source changed" entry.
+   * again. Only from `needs_reverification` (an edit form handles every other status change), only
+   * once every source the program cites is active and not stale again (the flag came from one of
+   * them changing), and with a note that goes into the verification log beside the job's entry.
    */
   async reactivateProgram(
     id: string,
     input: ReactivateProgramInput,
     actor: Actor,
   ): Promise<ProgramDetail> {
+    // Reads first, outside the transaction (other modules' services use their own connection; a
+    // nested read inside a transaction deadlocks on PGlite, see GOTCHAS). The conditional update
+    // below is what makes the change safe against a concurrent admin.
+    const before = await this.repo.findProgramRow(id);
+    if (!before) throw notFound('Program');
+    if (before.status !== 'needs_reverification') throw notFlagged();
+
+    // Every cited source must have been re-verified first: that is what "re-checked" means.
+    const citedIds = await this.repo.sourceIdsCitedBy(id);
+    const refs = await this.sources.refsByIds(citedIds);
+    const blocking = citedIds
+      .map((sid) => refs.get(sid))
+      .filter(
+        (ref): ref is SourceRef =>
+          !!ref && (ref.status !== 'active' || ref.isStale),
+      );
+    if (blocking.length > 0) {
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        ERROR_CODES.CONFLICT,
+        `Re-verify ${blocking.length === 1 ? 'this source' : 'these sources'} first: ${blocking
+          .map((b) => b.title)
+          .join(', ')}`,
+        {
+          sources: blocking.map((b) => ({
+            id: b.id,
+            title: b.title,
+            status: b.status,
+            isStale: b.isStale,
+          })),
+        },
+      );
+    }
+    // Filed under the source whose change flagged the program (the job's last entry), so that
+    // source's history shows the flag and its resolution together; the program's own source
+    // when there is no such entry.
+    const flaggedBy = (await this.logs.forEntity('program', id, 50)).find(
+      (l) => l.actorType === 'job' && l.action === 'updated',
+    );
+
     const row = await this.repo.transaction(async (tx) => {
-      const before = await this.repo.findProgramRow(id, tx);
-      if (!before) throw notFound('Program');
-      if (before.status !== 'needs_reverification')
-        throw new AppException(
-          HttpStatus.CONFLICT,
-          ERROR_CODES.CONFLICT,
-          'Only a program that needs re-verification can be set active this way.',
-        );
-      const after = await this.repo.setProgramStatus(id, 'active', tx);
-      if (!after) throw notFound('Program');
+      // Conditional: a second admin doing the same at the same moment gets the 409, not a second log.
+      const after = await this.repo.setProgramStatusIf(
+        id,
+        'needs_reverification',
+        'active',
+        tx,
+      );
+      if (!after) throw notFlagged();
       await this.audit.record(
         {
           action: 'program.reactivated',
           actorUserId: actor.userId,
           entityType: 'program',
           entityId: id,
-          metadata: { note: input.note },
+          metadata: { note: input.note, sourcesChecked: citedIds },
           ip: actor.meta.ip,
           requestId: actor.meta.requestId,
         },
@@ -408,7 +454,7 @@ export class CatalogService {
       );
       await this.logs.record(
         {
-          sourceId: after.sourceId,
+          sourceId: flaggedBy?.sourceId ?? after.sourceId,
           entityType: 'program',
           entityId: id,
           action: 'verified',

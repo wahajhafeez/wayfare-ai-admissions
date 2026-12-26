@@ -49,10 +49,11 @@ export function ReactivateProgramForm({ programId }: { programId: string }) {
     <div className="flex flex-col gap-3 rounded-xl border border-status-progress-fg/30 bg-status-progress-bg p-4">
       <p className="text-sm text-ink">
         <span className="font-medium">A source this program cites changed.</span> Students see it with every verdict
-        “uncertain” until you re-check each requirement and deadline on the official page.
+        “uncertain” until you re-check each requirement and deadline on the official page. First mark every source it
+        cites re-verified (the button is refused while one is still flagged or stale), then set it active here.
       </p>
       <ActionForm action={reactivateProgramAction.bind(null, programId)} submitLabel="Re-checked — set active" successMessage="Program is active again.">
-        <FormText label="What you checked" name="note" placeholder="e.g. requirements and deadline unchanged on the program page" />
+        <FormText label="What you checked" name="note" maxLength={1000} placeholder="e.g. requirements and deadline unchanged on the program page" />
       </ActionForm>
     </div>
   );

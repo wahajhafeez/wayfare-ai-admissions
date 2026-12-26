@@ -477,6 +477,42 @@ export class CatalogRepository {
     return active.map((r) => r.id);
   }
 
+  /** Every source a program cites: its own and those of its live (not retired) facts. */
+  async sourceIdsCitedBy(programId: string, tx: Tx = this.db): Promise<string[]> {
+    const viaFacts = (table: ChildTable) =>
+      tx
+        .select({ sourceId: table.sourceId })
+        .from(table)
+        .where(and(eq(table.programId, programId), isNull(table.retiredAt)));
+    const [own, reqs, langs, dates] = await Promise.all([
+      tx
+        .select({ sourceId: programs.sourceId })
+        .from(programs)
+        .where(eq(programs.id, programId)),
+      viaFacts(requirements),
+      viaFacts(languageRequirements),
+      viaFacts(deadlines),
+    ]);
+    return [
+      ...new Set([...own, ...reqs, ...langs, ...dates].map((r) => r.sourceId)),
+    ];
+  }
+
+  /** Status change only when the row is still in `from` (no lost update between two admins). */
+  async setProgramStatusIf(
+    id: string,
+    from: ProgramRow['status'],
+    to: ProgramRow['status'],
+    tx: Tx = this.db,
+  ): Promise<ProgramRow | undefined> {
+    const [row] = await tx
+      .update(programs)
+      .set({ status: to, updatedAt: new Date() })
+      .where(and(eq(programs.id, id), eq(programs.status, from)))
+      .returning();
+    return row;
+  }
+
   async setProgramStatus(
     id: string,
     status: ProgramRow['status'],
