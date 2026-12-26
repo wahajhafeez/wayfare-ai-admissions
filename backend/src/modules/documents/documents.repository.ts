@@ -227,6 +227,14 @@ export class DocumentsRepository {
       .returning();
   }
 
+  /** Bumps `updated_at` only (the sweep uses it to defer a row whose storage delete keeps failing). */
+  async touch(id: string, at = new Date()): Promise<void> {
+    await this.db
+      .update(documents)
+      .set({ updatedAt: at })
+      .where(eq(documents.id, id));
+  }
+
   async update(
     id: string,
     values: Partial<

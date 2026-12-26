@@ -518,4 +518,97 @@ describe('Documents (e2e)', () => {
       .expect(409);
     expect(res.body.error.code).toBe('LIMIT_REACHED');
   });
+
+  it('limits /complete per user, not per address', async () => {
+    const a = await signUpStudent(t.app);
+    const b = await signUpStudent(t.app);
+    const missing = '019b0000-0000-7000-8000-000000000000';
+    // Every call counts, even one that ends in 404: the guard runs before the handler.
+    for (let i = 0; i < 30; i += 1)
+      await http()
+        .post(`${D}/${missing}/complete`)
+        .set('Authorization', a.auth)
+        .expect(404);
+    const limited = await http()
+      .post(`${D}/${missing}/complete`)
+      .set('Authorization', a.auth)
+      .expect(429);
+    expect(limited.body.error.code).toBe('RATE_LIMITED');
+    // Same address (supertest), other user: not affected.
+    await http()
+      .post(`${D}/${missing}/complete`)
+      .set('Authorization', b.auth)
+      .expect(404);
+  });
+
+  it('stops the maintenance sweep at its time budget and after repeated failures', async () => {
+    const { auth } = await signUpStudent(t.app);
+    // Three rejected uploads whose files could not be removed at rejection time.
+    const del = t.storage.delete.bind(t.storage);
+    t.storage.delete = async () => {
+      throw new Error('storage down');
+    };
+    for (let i = 0; i < 3; i += 1) {
+      const u = await upload(auth, passport(HTML), HTML);
+      await u.complete().expect(422);
+    }
+    const before = t.storage.objects.size;
+    expect(before).toBeGreaterThanOrEqual(3);
+    const service = t.app.get(DocumentsService);
+    const later = new Date(Date.now() + 2 * 3_600_000);
+
+    // Budget already spent: nothing is attempted, nothing is removed.
+    let ticks = 0;
+    const clock = () => (ticks++ === 0 ? 0 : 10 * 60_000);
+    expect(
+      await service.discardAbandonedUploads(later, 200, { budgetMs: 5 * 60_000, clock }),
+    ).toBe(0);
+    expect(t.storage.objects.size).toBe(before);
+
+    // Storage still down: the loop gives up after one failure instead of grinding on.
+    let attempts = 0;
+    t.storage.delete = async () => {
+      attempts += 1;
+      throw new Error('storage down');
+    };
+    expect(
+      await service.discardAbandonedUploads(later, 200, { maxConsecutiveFailures: 1 }),
+    ).toBe(0);
+    expect(attempts).toBeLessThanOrEqual(2); // the first row's keys only, then stop
+
+    // Storage back: the next run clears everything.
+    t.storage.delete = del;
+    expect(await service.discardAbandonedUploads(later)).toBeGreaterThanOrEqual(3);
+    expect(t.storage.objects.size).toBe(0);
+  });
+
+  it('does not let rows that always fail block the rows behind them', async () => {
+    const { auth } = await signUpStudent(t.app);
+    const del = t.storage.delete.bind(t.storage);
+    t.storage.delete = async () => {
+      throw new Error('storage down');
+    };
+    const poison: string[] = [];
+    for (let i = 0; i < 2; i += 1) {
+      const u = await upload(auth, passport(HTML), HTML);
+      await u.complete().expect(422);
+      poison.push(u.key);
+    }
+    const healthy = await upload(auth, passport(HTML), HTML);
+    await healthy.complete().expect(422);
+    // Only the poison keys keep failing from now on.
+    t.storage.delete = async (key: string) => {
+      if (poison.some((k) => key.startsWith(k))) throw new Error('key corrupted');
+      return del(key);
+    };
+    const service = t.app.get(DocumentsService);
+    const later = new Date(Date.now() + 2 * 3_600_000);
+    // Failure cap of 1: the first poison row stops this run, and is pushed back by being touched…
+    expect(await service.discardAbandonedUploads(later, 200, { maxConsecutiveFailures: 1 })).toBe(0);
+    // …so the next runs reach the healthy row instead of hitting the same poison row again.
+    expect(await service.discardAbandonedUploads(later, 200, { maxConsecutiveFailures: 1 })).toBe(0);
+    expect(await service.discardAbandonedUploads(later, 200, { maxConsecutiveFailures: 1 })).toBe(1);
+    expect(t.storage.objects.has(`${healthy.key}`) || t.storage.objects.has(`${healthy.key}.verified`)).toBe(false);
+    t.storage.delete = del;
+  });
 });
