@@ -32,7 +32,11 @@ and update `docs/IMPLEMENTATION_PROGRESS.md`.
 - [ ] Playwright e2e for that path (needs `@playwright/test`, a new dependency: ask first).
 - [ ] **Verified catalog data** via `/admin`: start with TU Delft MSc CS, UvA MSc Software Engineering, Twente CS, then 5–10 German English-taught master's (Uni-Assist). Every fact re-checked on the official page (skill `verified-data-entry`).
 - [ ] **Attestation steps + rules** via `/admin/attestation`: HEC degree attestation, IBCC equivalence (Matric/FSc, O/A levels), MOFA vs apostille, sworn translation, APS (Germany) — official pages only.
-- [ ] **TOEFL iBT new scale** (1–6, Jan 2026) in profile test scores (`shared/src/profile.ts` `TEST_SCORE_RULES`) + matcher.
+- [x] **TOEFL iBT new scale** (1–6 in half points from 21 Jan 2026; 0–120 before — ETS "Understand your scores",
+  checked 2026-12-26). (done 2026-12-26, branch `feat/toefl-ibt-scale`) `scoreBandFor()` in `shared/src/profile.ts`
+  picks the scale from the test date (score) or the number (requirement); both scales validate; the matcher's
+  "never compare across scales" rule now uses the shared `toeflScaleOf`. The profile form shows which scale applies.
+  Stored as stated, never converted (ADR-008).
 - [ ] **Paid LLM tier** + consent copy matching the real provider (free tier may train on inputs).
 
 ## P0 — code review findings (2026-12-13)

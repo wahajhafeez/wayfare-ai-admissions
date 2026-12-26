@@ -193,16 +193,41 @@ export const MAX_TEST_SCORES = 5;
 export const englishTestSchema = z.enum(ENGLISH_TESTS);
 export type EnglishTest = z.infer<typeof englishTestSchema>;
 
+export type ScoreBand = { min: number; max: number; step: number; sub?: { min: number; max: number; step: number } };
+
 /** Score bands per test format (validation only — not admission requirements). */
-export const TEST_SCORE_RULES: Record<
-  EnglishTest,
-  { min: number; max: number; step: number; sub?: { min: number; max: number; step: number } }
-> = {
+export const TEST_SCORE_RULES: Record<EnglishTest, ScoreBand> = {
   ielts_academic: { min: 0, max: 9, step: 0.5, sub: { min: 0, max: 9, step: 0.5 } },
+  // The 0–120 scale, for tests taken before 21 January 2026; see TOEFL_IBT_BAND_SCALE.
   toefl_ibt: { min: 0, max: 120, step: 1, sub: { min: 0, max: 30, step: 1 } },
   pte_academic: { min: 10, max: 90, step: 1, sub: { min: 10, max: 90, step: 1 } },
   duolingo: { min: 10, max: 160, step: 5 },
 };
+
+/**
+ * TOEFL iBT changed its scale on 21 January 2026: tests taken from that day are reported 1–6 in
+ * half points (overall and each section); earlier tests stay 0–120 (sections 0–30). Score reports
+ * carry both for two years, but a requirement or a score is stated on ONE scale and is stored as
+ * stated (ADR-008): the matcher never converts between them.
+ * Source: ETS, "Understand your TOEFL iBT scores" (ets.org), checked 2026-12-26.
+ */
+export const TOEFL_IBT_BAND_SCALE_FROM = '2026-01-21';
+export const TOEFL_IBT_BAND_SCALE: ScoreBand = { min: 1, max: 6, step: 0.5, sub: { min: 1, max: 6, step: 0.5 } };
+export type ToeflScale = 'points' | 'band';
+
+/** Which TOEFL iBT scale a stated number is on. 0–120 totals below 7 do not occur in practice. */
+export const toeflScaleOf = (overall: number): ToeflScale => (overall <= 6 ? 'band' : 'points');
+
+/**
+ * The band to validate a score or requirement against. For TOEFL iBT the test date decides when
+ * known (a test taken on or after 21 Jan 2026 is on the 1–6 scale); otherwise the number itself.
+ */
+export function scoreBandFor(test: EnglishTest, overall?: number, testDate?: string): ScoreBand {
+  if (test !== 'toefl_ibt') return TEST_SCORE_RULES[test];
+  if (testDate) return testDate >= TOEFL_IBT_BAND_SCALE_FROM ? TOEFL_IBT_BAND_SCALE : TEST_SCORE_RULES.toefl_ibt;
+  if (overall !== undefined) return toeflScaleOf(overall) === 'band' ? TOEFL_IBT_BAND_SCALE : TEST_SCORE_RULES.toefl_ibt;
+  return TEST_SCORE_RULES.toefl_ibt;
+}
 
 export const SUBSCORE_KEYS = ['listening', 'reading', 'writing', 'speaking'] as const;
 export type SubscoreKey = (typeof SUBSCORE_KEYS)[number];
@@ -225,9 +250,15 @@ export const testScoreInputSchema = z
     testDate: isoDate.optional(),
   })
   .superRefine((s, ctx) => {
-    const rules = TEST_SCORE_RULES[s.test];
+    const rules = scoreBandFor(s.test, s.overall, s.testDate);
     const inBand = (v: number, r: { min: number; max: number; step: number }) =>
       v >= r.min && v <= r.max && onStep(v, r.step);
+    const scaleNote =
+      s.test === 'toefl_ibt'
+        ? rules === TOEFL_IBT_BAND_SCALE
+          ? ' (TOEFL iBT tests from 21 Jan 2026 are scored 1–6)'
+          : ' (TOEFL iBT tests before 21 Jan 2026 are scored 0–120)'
+        : '';
 
     if (s.status === 'taken') {
       if (s.overall === undefined) ctx.addIssue({ code: 'custom', path: ['overall'], message: 'Enter your overall score' });
@@ -235,7 +266,7 @@ export const testScoreInputSchema = z
         ctx.addIssue({
           code: 'custom',
           path: ['overall'],
-          message: `Must be between ${rules.min} and ${rules.max} in steps of ${rules.step}`,
+          message: `Must be between ${rules.min} and ${rules.max} in steps of ${rules.step}${scaleNote}`,
         });
       }
       for (const key of SUBSCORE_KEYS) {
@@ -258,7 +289,7 @@ export const testScoreInputSchema = z
   })
   .transform((s) => {
     const taken = s.status === 'taken';
-    const subs = taken && TEST_SCORE_RULES[s.test].sub ? s.subscores : undefined;
+    const subs = taken && scoreBandFor(s.test, s.overall, s.testDate).sub ? s.subscores : undefined;
     const cleanSubs = subs
       ? Object.fromEntries(SUBSCORE_KEYS.flatMap((k) => (subs[k] === undefined ? [] : [[k, subs[k]]])))
       : {};

@@ -1,6 +1,7 @@
 import {
   CONFLICT_MESSAGE,
   PROGRAM_RECHECK_NOTICE,
+  toeflScaleOf,
   type Deadline,
   type EducationLevel,
   type EducationRecord,
@@ -203,17 +204,17 @@ export function checkRequirement(
   return checkRule(req.rule, record);
 }
 
-/** TOEFL iBT moved from a 0–120 to a 1–6 scale in January 2026; never compare across scales. */
-const toeflScale = (n: number) => (n <= 6 ? 'band' : 'points');
 
 function meetsMinimum(
   score: TestScore,
   req: LanguageRequirement,
 ): { ok: boolean; gaps: string[]; comparable: boolean } {
   if (score.overall === null) return { ok: false, gaps: [], comparable: false };
+  // TOEFL iBT moved from 0–120 to 1–6 on 21 Jan 2026 (shared `toeflScaleOf`); a score and a
+  // requirement on different scales are never compared or converted.
   if (
     req.test === 'toefl_ibt' &&
-    toeflScale(score.overall) !== toeflScale(req.minOverall)
+    toeflScaleOf(score.overall) !== toeflScaleOf(req.minOverall)
   ) {
     return { ok: false, gaps: [], comparable: false };
   }

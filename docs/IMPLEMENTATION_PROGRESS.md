@@ -415,3 +415,11 @@ backend e2e 81 · frontend 42.
   tag as a comment; least-privilege `permissions`; concurrency cancels superseded runs.
 - `.github/pull_request_template.md`: what / why / how tested / migration notes + the `code-review` checklist.
 - Not yet run anywhere: it runs on the first push. CodeQL on a private repo needs GitHub Advanced Security.
+## 2026-12-26 — TOEFL iBT 1–6 scale (`feat/toefl-ibt-scale`)
+
+- Verified on ets.org (2026-12-26): from 21 January 2026 TOEFL iBT reports 1–6 in half points (overall and sections);
+  earlier tests stay 0–120 / 0–30. `shared/src/profile.ts`: `TOEFL_IBT_BAND_SCALE`, `TOEFL_IBT_BAND_SCALE_FROM`,
+  `toeflScaleOf()`, `scoreBandFor(test, overall?, testDate?)`. Student scores validate against the scale their test
+  date implies; admin language requirements against the scale the number is on. Nothing is converted (ADR-008); the
+  matcher keeps "uncertain" for a score and a requirement on different scales, now through the shared helper.
+- Tests: shared 25 (+1), catalog contract (+2 assertions); matcher spec unchanged and green.
