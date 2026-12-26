@@ -3,6 +3,8 @@
 import { requireRole } from '@/lib/auth/current-user';
 import {
   analyzeDocumentResponseSchema,
+  applyExtractionRequestSchema,
+  applyExtractionResponseSchema,
   createUploadRequestSchema,
   createUploadResponseSchema,
   documentSchema,
@@ -125,4 +127,31 @@ export async function reviewFieldAction(_prev: FormState, fd: FormData): Promise
   }
   refresh();
   return { status: 'success' };
+}
+
+/** Student ticks which read values to take over into the linked qualification or test. */
+export async function applyExtractionAction(_prev: FormState, fd: FormData): Promise<FormState> {
+  await requireRole('student');
+  const id = z.uuid().safeParse(fd.get('id'));
+  // One checkbox per group carries its keys comma-separated (the grade; a date's year and month).
+  const body = applyExtractionRequestSchema.safeParse({
+    sourceKeys: fd
+      .getAll('sourceKeys')
+      .filter((v): v is string => typeof v === 'string')
+      .flatMap((v) => v.split(',').filter(Boolean)),
+  });
+  if (!id.success) return { status: 'error', message: 'Something went wrong. Please reload the page.' };
+  if (!body.success) return { status: 'error', message: 'Tick at least one value to copy.' };
+  try {
+    const res = await apiRequest(`/documents/${id.data}/extraction/apply`, applyExtractionResponseSchema, {
+      method: 'POST',
+      body: body.data,
+    });
+    refresh();
+    const n = res.applied.length;
+    return { status: 'success', message: `${n === 1 ? '1 value' : `${n} values`} copied to your profile.` };
+  } catch (error) {
+    if (!(error instanceof ApiError)) console.error('[applyExtractionAction]', error);
+    return formStateFromApiError(error);
+  }
 }

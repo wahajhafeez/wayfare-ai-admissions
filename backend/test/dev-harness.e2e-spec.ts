@@ -2,6 +2,8 @@
 // Postgres and seeded TEST data, so the web app can be looked at without Docker.
 // Run: HARNESS=1 pnpm exec vitest run --config vitest.config.e2e.ts test/dev-harness.e2e-spec.ts
 import request from 'supertest';
+import { blurryTranscript } from '../src/ai/agents/document-analysis/fixtures/model-outputs.js';
+import { DocumentAnalysisService } from '../src/modules/documents/document-analysis.service.js';
 import { seedProgram, setUpStudent, signUpAdmin } from './factories/catalog.js';
 import { createTestApp } from './helpers/test-app.js';
 
@@ -52,6 +54,33 @@ describe.runIf(process.env.HARNESS === '1')('dev harness', () => {
         `/api/v1/billing/assessment/test-payments/${pay.body.id}/complete`,
       ),
     );
+    // …and a transcript already read by the (fake) AI, linked to the bachelor's, so the document
+    // screen shows the reading and the "use these values on your profile" card.
+    const profile = (await as(http().get('/api/v1/profiles/me'))).body as {
+      educationRecords: { id: string }[];
+    };
+    const pdf = Buffer.from('%PDF-1.4\n% SAMPLE transcript for the review harness\n%%EOF\n');
+    const upload = (
+      await as(http().post('/api/v1/documents')).send({
+        type: 'transcript',
+        educationRecordId: profile.educationRecords[0]?.id,
+        fileName: 'SAMPLE-transcript.pdf',
+        contentType: 'application/pdf',
+        sizeBytes: pdf.byteLength,
+      })
+    ).body as { document: { id: string } };
+    t.storage.simulateUpload(t.storage.presignedPuts.at(-1)!.key, pdf);
+    await as(http().post(`/api/v1/documents/${upload.document.id}/complete`));
+    t.llm.respondWith(blurryTranscript);
+    await as(http().post(`/api/v1/documents/${upload.document.id}/analyze`)).send({ consent: true });
+    for (const job of t.queue.take('document.analyze')) {
+      await t.app
+        .get(DocumentAnalysisService)
+        .runAnalysis((job.payload as { documentId: string }).documentId, {
+          retryCount: 0,
+          isLastAttempt: true,
+        });
+    }
     const built = await as(http().post('/api/v1/roadmap'));
     const first = built.body.roadmap?.tasks?.[0]?.id;
     if (first)

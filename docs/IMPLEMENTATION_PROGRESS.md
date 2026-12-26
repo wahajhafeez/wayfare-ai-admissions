@@ -447,6 +447,39 @@ backend e2e 81 · frontend 42.
   `ids` kept, duplicates and unknown ids dropped. e2e asserts the query count via repository spies and that the
   batch equals the single loads.
 
+## 2026-12-26 — Reading → profile (`feat/extraction-to-profile`)
+
+- `@wayfare/shared` `extraction-apply.ts`: `proposeProfileChanges(fields, type, linked)` (pure) maps a reading onto the
+  linked education record or test score — institution, awarding body, grading scheme, grade and scale, division,
+  completion year/month; test, date, overall and section scores — offering only values that parse and differ, and
+  listing the rest as skipped with a reason; `mergeEducationChanges` / `mergeTestScoreChanges` build a full input that
+  the existing profile schemas validate (so a CGPA without its scale, or a percentage over 100, is refused as before).
+  Values are copied as printed — no conversion (ADR-008). A score on a booked test makes it "taken".
+- API: `GET /documents/:id/extraction/profile-changes` → `profileSuggestionsSchema`; `POST …/extraction/apply
+  { sourceKeys }` → applies through `ProfilesService.update*` (ownership checked there), marks the applied fields
+  `confirmedByStudent` (the tick is the confirmation), re-summarises `needsReview`, audits
+  `document.extraction_applied` (field names only, never values). 409 when the document is not linked; 400 with
+  `details[]` for keys with nothing to copy or a set the profile rejects.
+- Groups (security review, fix-first): values that only mean something together are offered, ticked and applied as
+  one — the grade (scheme + value + scale or division, shaped by the scheme the document states; no scheme read →
+  grade not offered) and a date's year + month. `missingFromGroups` refuses a half-chosen group with a path per missing
+  key; a division on a CGPA transcript, or a scale on a percentage, is skipped rather than silently normalised away,
+  and `changeWasWritten` checks every chosen value survived the schema before anything is written, so `applied`,
+  the confirmation flags and the audit row never claim more than was saved. A result on a booked/planned test is
+  listed as a visible `status → taken` change. `parseLeadingNumber` accepts only a plain printed number ("3.21",
+  "3.21 / 4.00", "87%"); "1e9", "3,21", "Grade 12: 85%" are skipped. Readings of documents that failed or were
+  rejected since can no longer be reviewed or applied (`readingOrThrow`, shared with `PATCH …/extraction`).
+- Web: `ProfileChangesForm` — one tick per group, current → proposed per value with the group's weakest confidence;
+  clearly read or confirmed groups start ticked, low/medium ones unticked, everything unticked when the detected type
+  differs; ticks survive a validation error (`keepValuesOnSubmit`); "Copy ticked values to my profile"; skipped values
+  in a disclosure. Review harness seeds a read transcript for student3 so the card is visible.
+- Known limits (documented, not fixed): the profile write and the extraction update are two statements, not one
+  transaction — if the second fails the profile is changed and the audit row is missing (a retry then reports nothing to
+  copy); a concurrent "read it again" or profile edit can be overwritten by the snapshot. Both are the student's own data.
+- Tests: shared 5 (parsers incl. rejected forms, grouped proposals, half-group refusal, merged sets, booked→taken),
+  backend e2e 4 (transcript flow with audit and other-student 404s, test report onto a booked test with a refused
+  section, unlinked 409, failed/rejected 404).
+
 ## 2026-12-26 — Drag-and-drop upload (`feat/upload-dropzone`)
 
 - `features/documents/components/upload-form.tsx`: the file input sits inside a dropzone (dashed, highlights while a

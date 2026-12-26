@@ -1,4 +1,4 @@
-import { isAnalyzable, type DocumentDto, type ExtractionDto } from '@wayfare/shared';
+import { isAnalyzable, type DocumentDto, type ExtractionDto, type ProfileSuggestions } from '@wayfare/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -8,7 +8,8 @@ import { StatusTag } from '@/components/ui/status-tag';
 import { AnalyzeForm } from '@/features/documents/components/analyze-form';
 import { AutoRefresh } from '@/features/documents/components/auto-refresh';
 import { ExtractionTable } from '@/features/documents/components/extraction-table';
-import { getExtraction, getMyDocument } from '@/features/documents/data';
+import { ProfileChangesForm } from '@/features/documents/components/profile-changes-form';
+import { getExtraction, getMyDocument, getProfileChanges } from '@/features/documents/data';
 import { DOCUMENT_STATUS_TAGS, DOCUMENT_TYPE_LABELS } from '@/features/documents/labels';
 import { requireRole } from '@/lib/auth/current-user';
 
@@ -34,7 +35,10 @@ async function DocumentReading({ params }: { params: PageProps<'/documents/[id]'
   if (!id.success) notFound();
   const doc = await getMyDocument(id.data);
   if (!doc) notFound();
-  const reading = doc.status === 'extracted' || doc.status === 'needs_review' ? await getExtraction(doc.id) : null;
+  const hasReading = doc.status === 'extracted' || doc.status === 'needs_review';
+  const [reading, changes] = hasReading
+    ? await Promise.all([getExtraction(doc.id), getProfileChanges(doc.id)])
+    : [null, null];
   const tag = DOCUMENT_STATUS_TAGS[doc.status];
 
   return (
@@ -48,7 +52,7 @@ async function DocumentReading({ params }: { params: PageProps<'/documents/[id]'
           {doc.fileName}
         </p>
       </header>
-      <Body doc={doc} reading={reading} />
+      <Body doc={doc} reading={reading} changes={changes} />
       <p className="border-t border-line pt-3 text-sm text-ink/70">
         Wayfare shows what it read and how sure it is. Check every value against your document before relying on it;
         the AI reader can make mistakes.
@@ -57,7 +61,15 @@ async function DocumentReading({ params }: { params: PageProps<'/documents/[id]'
   );
 }
 
-function Body({ doc, reading }: { doc: DocumentDto; reading: ExtractionDto | null }) {
+function Body({
+  doc,
+  reading,
+  changes,
+}: {
+  doc: DocumentDto;
+  reading: ExtractionDto | null;
+  changes: ProfileSuggestions | null;
+}) {
   if (!isAnalyzable(doc.type)) {
     return <p className="text-sm text-ink/70">This kind of document is stored for your applications but isn’t read automatically.</p>;
   }
@@ -121,6 +133,7 @@ function Body({ doc, reading }: { doc: DocumentDto; reading: ExtractionDto | nul
         )
       )}
       <ExtractionTable documentId={doc.id} fields={reading.fields} />
+      {changes && <ProfileChangesForm documentId={doc.id} suggestions={changes} typeMatches={reading.typeMatches} />}
       <details className="text-sm text-ink/70">
         <summary className="cursor-pointer">Read it again</summary>
         <div className="mt-3">
