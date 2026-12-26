@@ -48,7 +48,10 @@ then `pnpm run llm:check`. Free tier → SAMPLE documents only.
 ## Troubleshooting order
 1. `pnpm run doctor` — fix the first red line, re-run.
 2. Docker down → open Docker Desktop, `pnpm run db:up`.
-3. Port busy (3000/4000/5434/9000) → find the process (`lsof -i :4000`), stop it, or change `PORT`/`API_URL` together.
+3. Demo data for a walkthrough: `ADMIN_EMAIL=… ADMIN_PASSWORD='…' pnpm run demo:seed` (API + MinIO running, worker ideally too) creates five TEST
+   student accounts (password `Wayfare-demo-2026`; three with full profile, sample PDFs, shortlist and roadmap) and three TEST programs.
+   Refuses production and non-local APIs. Re-running only adds what is missing.
+4. Port busy (3000/4000/5434/9000) → find the process (`lsof -i :4000`), stop it, or change `PORT`/`API_URL` together.
 4. Schema errors (`relation … does not exist`) → `pnpm run db:migrate`.
 5. Stale shared types → `pnpm run build:shared`.
 6. Start over locally (destroys local data): `pnpm run db:down`, `docker volume rm` the `pgdata`/`miniodata`

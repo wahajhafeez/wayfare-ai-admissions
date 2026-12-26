@@ -40,6 +40,8 @@ git guard scan                    # the copy must be clean before anything runs
 pnpm install --frozen-lockfile
 pnpm run setup
 ADMIN_EMAIL=admin@example.com ADMIN_NAME="Admin" ADMIN_PASSWORD='…' pnpm run admin:create
+# optional, for a walkthrough (API, worker and MinIO running): five TEST students + three TEST programs
+ADMIN_EMAIL=admin@example.com ADMIN_PASSWORD='…' pnpm run demo:seed
 ```
 
 `setup` creates the `.env` files if missing, starts Postgres + MinIO, builds the shared contracts

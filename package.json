@@ -21,6 +21,7 @@
     "db:down": "docker compose down",
     "db:migrate": "pnpm --filter @wayfare/backend run db:migrate",
     "admin:create": "pnpm --filter @wayfare/backend run admin:create",
+    "demo:seed": "pnpm --filter @wayfare/backend run demo:seed",
     "llm:check": "pnpm --filter @wayfare/backend run llm:check",
     "doctor": "node scripts/doctor.mjs",
     "setup": "node scripts/setup.mjs",
