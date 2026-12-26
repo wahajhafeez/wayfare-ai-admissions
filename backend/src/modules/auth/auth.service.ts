@@ -22,7 +22,23 @@ import {
   sessionExpiry,
 } from './session-token.js';
 import { SessionsRepository } from './sessions.repository.js';
+import { SignInFailuresRepository } from './sign-in-failures.repository.js';
 import { UsersRepository } from './users.repository.js';
+
+/**
+ * Lockout policy (security item "(S) No account lockout", 2026-12-26). Counted per normalized
+ * email, known or not, so the response never says whether an account exists: 10 failures within
+ * 15 minutes lock that email for 15 minutes; a correct password during the lock is refused too; a
+ * successful sign-in clears the counter. The lock answers 429 with Retry-After (the same shape as
+ * the per-address throttle), never a different 401. Trade-off, accepted: someone who knows a
+ * victim's email can keep it locked for 15 minutes at a time — the per-address throttle on sign-in
+ * and the audit trail ("auth.locked") are the mitigation until email (D6) allows a reset flow.
+ */
+export const LOCKOUT = {
+  threshold: 10,
+  windowMs: 15 * 60_000,
+  lockMs: 15 * 60_000,
+} as const;
 
 const invalidCredentials = () =>
   new AppException(
@@ -31,6 +47,17 @@ const invalidCredentials = () =>
     'Email or password is incorrect',
   );
 
+/** Same code and shape as the throttle, so a client treats both the same way. */
+const lockedOut = (until: Date, now: Date) => {
+  const minutes = Math.max(1, Math.ceil((until.getTime() - now.getTime()) / 60_000));
+  return new AppException(
+    HttpStatus.TOO_MANY_REQUESTS,
+    ERROR_CODES.RATE_LIMITED,
+    `Too many sign-in attempts. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`,
+    { retryAfterSeconds: Math.ceil((until.getTime() - now.getTime()) / 1000) },
+  );
+};
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -38,6 +65,7 @@ export class AuthService {
     @Inject(ENV) private readonly env: Env,
     private readonly users: UsersRepository,
     private readonly sessions: SessionsRepository,
+    private readonly failures: SignInFailuresRepository,
     private readonly passwords: PasswordService,
     private readonly audit: AuditService,
   ) {}
@@ -78,25 +106,40 @@ export class AuthService {
   async signIn(
     input: SignInRequest,
     meta: RequestMeta,
+    now = new Date(),
   ): Promise<AuthSessionResponse> {
+    const locked = await this.failures.find(input.email);
+    if (locked?.lockedUntil && locked.lockedUntil > now) {
+      throw lockedOut(locked.lockedUntil, now);
+    }
+
     const user = await this.users.findActiveByEmail(input.email);
     const ok = user
       ? await this.passwords.verify(user.passwordHash, input.password)
       : await this.passwords.verifyAgainstDummy(input.password);
 
     if (!user || !ok) {
+      const state = await this.failures.recordFailure(input.email, now, LOCKOUT);
+      const justLocked =
+        !!state.lockedUntil && state.lockedUntil > now && state.failures === LOCKOUT.threshold;
       await this.audit.record({
-        action: 'auth.sign_in_failed',
+        action: justLocked ? 'auth.locked' : 'auth.sign_in_failed',
         entityType: user ? 'user' : null,
         entityId: user?.id ?? null,
-        metadata: { reason: user ? 'bad_password' : 'unknown_email' },
+        metadata: {
+          reason: user ? 'bad_password' : 'unknown_email',
+          failures: state.failures,
+          ...(justLocked ? { lockedUntil: state.lockedUntil?.toISOString() } : {}),
+        },
         ip: meta.ip,
         requestId: meta.requestId,
       });
+      if (justLocked) throw lockedOut(state.lockedUntil!, now);
       throw invalidCredentials();
     }
 
-    await this.sessions.deleteExpiredForUser(user.id, new Date());
+    if (locked) await this.failures.clear(input.email);
+    await this.sessions.deleteExpiredForUser(user.id, now);
     const session = await this.issueSession(user, meta);
     await this.audit.record({
       action: 'auth.sign_in',
@@ -136,6 +179,11 @@ export class AuthService {
   /** Maintenance job: expired sessions are useless; remove them so the table stays small. */
   purgeExpiredSessions(now = new Date()): Promise<number> {
     return this.sessions.deleteExpired(now);
+  }
+
+  /** Maintenance job: failure counters with nothing in the last day. */
+  purgeStaleSignInFailures(now = new Date()): Promise<number> {
+    return this.failures.deleteStale(new Date(now.getTime() - 24 * 3_600_000));
   }
 
   /** Used by SessionGuard on every authenticated request. */

@@ -21,6 +21,8 @@ const envSchema = z
     SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
     /** Per-IP limit for sign-in and sign-up. Behind the Next.js BFF this relies on TRUST_PROXY_HOPS. */
     AUTH_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(20),
+    /** Per-user limit across every authenticated route (UserRateLimitGuard). */
+    USER_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(300),
     /** Number of reverse-proxy hops in front of the API (Next.js server counts as one). 0 = trust none. */
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).default(0),
 

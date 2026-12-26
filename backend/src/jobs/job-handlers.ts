@@ -36,9 +36,10 @@ export class JobHandlers {
         // so a storage outage can never starve them.
         const stuck = await analysis.failStuckAnalyses();
         const sessions = await auth.purgeExpiredSessions();
+        const lockouts = await auth.purgeStaleSignInFailures();
         const uploads = await documents.discardAbandonedUploads();
         this.logger.log(
-          { sessions, uploads, stuck },
+          { sessions, lockouts, uploads, stuck },
           'Maintenance cleanup done',
         );
       },

@@ -78,7 +78,12 @@ Errors: `400 VALIDATION_FAILED` (with `details[]` of `{ path, message }`), `409 
 ### `POST /auth/sign-in` — public, rate-limited (T1)
 Body: `signInRequestSchema` — `{ email, password }`. Response `200` with the same shape as sign-up
 (`authSessionResponseSchema`). Wrong password and unknown email both return
-`401 INVALID_CREDENTIALS` with the same message and comparable timing. `429 RATE_LIMITED`.
+`401 INVALID_CREDENTIALS` with the same message and comparable timing. `429 RATE_LIMITED` from the per-address
+throttle **or** from the lockout: after 10 failures for one email inside 15 minutes (account or not) that email is locked
+for 15 minutes, the right password included; the response carries `Retry-After` and `details.retryAfterSeconds`.
+
+Every authenticated route also counts against a per-user budget (`USER_RATE_LIMIT_PER_MINUTE`, default 300 per minute,
+`429 RATE_LIMITED` beyond it) on top of any route-specific limit.
 
 ### `POST /auth/sign-out` — authenticated (T1)
 Revokes the current session. `204`, no body. `401 UNAUTHENTICATED` if the token is missing/invalid.

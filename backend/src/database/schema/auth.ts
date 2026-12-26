@@ -1,6 +1,7 @@
 import { USER_ROLES } from '@wayfare/shared';
 import {
   index,
+  integer,
   pgEnum,
   pgTable,
   text,
@@ -55,3 +56,21 @@ export const sessions = pgTable(
 
 export type UserRow = typeof users.$inferSelect;
 export type SessionRow = typeof sessions.$inferSelect;
+
+/**
+ * Failed sign-ins per email (normalized), whether or not the email belongs to a user, so an
+ * attacker learns nothing from which emails lock. Rows are short-lived: the maintenance job removes
+ * those with no failure in the last day. See AuthService.signIn for the policy.
+ */
+export const signInFailures = pgTable(
+  'sign_in_failures',
+  {
+    email: text('email').primaryKey(),
+    failures: integer('failures').notNull().default(0),
+    firstFailedAt: timestamp('first_failed_at', { withTimezone: true }).notNull(),
+    lastFailedAt: timestamp('last_failed_at', { withTimezone: true }).notNull(),
+    lockedUntil: timestamp('locked_until', { withTimezone: true }),
+  },
+  (t) => [index('sign_in_failures_last_failed_at_idx').on(t.lastFailedAt)],
+);
+export type SignInFailureRow = typeof signInFailures.$inferSelect;

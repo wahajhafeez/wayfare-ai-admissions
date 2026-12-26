@@ -225,3 +225,89 @@ describe('Auth rate limiting (e2e)', () => {
     expect(res.body.error.code).toBe('RATE_LIMITED');
   });
 });
+
+describe('Sign-in lockout (e2e)', () => {
+  let t: TestApp;
+  const http = () => request(t.app.getHttpServer());
+  const attempt = (email: string, password: string) =>
+    http().post('/api/v1/auth/sign-in').send({ email, password });
+
+  beforeAll(async () => {
+    // A generous per-address budget so the lockout, not the throttle, is what answers.
+    t = await createTestApp({ env: { AUTH_RATE_LIMIT_PER_MINUTE: '1000' } });
+  });
+  afterAll(() => t.close());
+
+  it('locks an email after 10 failures, refuses the right password while locked, and audits it', async () => {
+    const email = 'locked@example.com';
+    await http()
+      .post('/api/v1/auth/sign-up')
+      .send({ fullName: 'Locked Out', email, password: validUser.password })
+      .expect(201);
+
+    for (let i = 0; i < 9; i++) await attempt(email, 'wrong password').expect(401);
+    const tenth = await attempt(email, 'wrong password').expect(429);
+    expect(tenth.body.error.code).toBe('RATE_LIMITED');
+    expect(Number(tenth.headers['retry-after'])).toBeGreaterThan(0);
+    expect(tenth.body.error.message).not.toMatch(/exist|unknown/i);
+
+    // The right password does not open a locked account.
+    const right = await attempt(email, validUser.password).expect(429);
+    expect(right.body.error.code).toBe('RATE_LIMITED');
+
+    const locks = await t.db
+      .select()
+      .from(auditLogs)
+      .where(eq(auditLogs.action, 'auth.locked'));
+    expect(locks).toHaveLength(1);
+    expect(locks[0]?.metadata).toMatchObject({ failures: 10 });
+  });
+
+  it('locks unknown emails the same way, so the response never reveals whether an account exists', async () => {
+    const email = 'nobody@example.com';
+    for (let i = 0; i < 9; i++) await attempt(email, 'wrong password').expect(401);
+    const tenth = await attempt(email, 'wrong password').expect(429);
+    expect(tenth.body.error.code).toBe('RATE_LIMITED');
+  });
+
+  it('a successful sign-in clears the counter', async () => {
+    const email = 'recovers@example.com';
+    await http()
+      .post('/api/v1/auth/sign-up')
+      .send({ fullName: 'Recovers', email, password: validUser.password })
+      .expect(201);
+    for (let i = 0; i < 5; i++) await attempt(email, 'wrong password').expect(401);
+    await attempt(email, validUser.password).expect(200);
+    // Five more failures would have locked without the reset; now they are a fresh 1..5.
+    for (let i = 0; i < 5; i++) await attempt(email, 'wrong password').expect(401);
+  });
+});
+
+describe('Per-user rate limit (e2e)', () => {
+  let t: TestApp;
+  beforeAll(async () => {
+    t = await createTestApp({ env: { USER_RATE_LIMIT_PER_MINUTE: '4' } });
+  });
+  afterAll(() => t.close());
+
+  it('returns 429 RATE_LIMITED once a signed-in user exceeds the per-minute budget on any route', async () => {
+    const res = await request(t.app.getHttpServer())
+      .post('/api/v1/auth/sign-up')
+      .send({ fullName: 'Busy Bee', email: 'busy@example.com', password: validUser.password })
+      .expect(201);
+    const { token } = authSessionResponseSchema.parse(res.body).session;
+    const me = () =>
+      request(t.app.getHttpServer())
+        .get('/api/v1/auth/me')
+        .set('Authorization', `Bearer ${token}`);
+    for (let i = 0; i < 4; i++) await me().expect(200);
+    const limited = await me().expect(429);
+    expect(apiErrorSchema.parse(limited.body).error.code).toBe('RATE_LIMITED');
+  });
+
+  it('does not count unauthenticated requests against the per-user budget', async () => {
+    for (let i = 0; i < 6; i++) {
+      await request(t.app.getHttpServer()).get('/api/v1/health').expect(200);
+    }
+  });
+});

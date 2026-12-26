@@ -439,6 +439,23 @@ backend e2e 81 · frontend 42.
 - Tests: verification e2e extended (refused while the source is unverified, note required, log + audit rows, 409 when
   not flagged, 403 student, 404 unknown). Frontend typecheck/lint green.
 
+## 2026-12-26 — Sign-in lockout and per-user rate limit (`feat/auth-hardening`)
+
+- Migration `0009_t11_sign_in_failures`: `sign_in_failures(email pk, failures, first_failed_at, last_failed_at, locked_until)`.
+  `AuthService.signIn` counts failures per normalized email — whether or not an account exists, so the response never
+  says which — and locks the email for 15 minutes after 10 failures inside 15 minutes (`LOCKOUT` in `auth.service.ts`).
+  A locked email answers `429 RATE_LIMITED` with `Retry-After` even to the right password; the lock start is audited as
+  `auth.locked` (with `failures`, `lockedUntil`); a successful sign-in clears the row; the cleanup job purges rows with no
+  failure in 24 h (`purgeStaleSignInFailures`). The upsert is one atomic statement, so parallel attempts cannot skip the lock.
+- `UserRateLimitGuard` (global `APP_GUARD` after `SessionGuard`/`RolesGuard`): every authenticated request counts against
+  `USER_RATE_LIMIT_PER_MINUTE` (default 300) for that user, whatever the route; unauthenticated requests are not counted
+  (behind the BFF they share one address). Its counter key is prefixed so a route-level `@Throttle` (document completion)
+  keeps its own budget. `HttpExceptionFilter` sets `Retry-After` on any 429 `AppException` that carries `retryAfterSeconds`.
+- Tests: lockout at the tenth failure, right password refused while locked, unknown emails lock identically, success resets
+  the counter, per-user 429 on `GET /auth/me`, public routes uncounted (`test/auth.e2e-spec.ts`). Backend e2e 95 green.
+- Accepted trade-off: anyone who knows a victim's email can keep it locked 15 min at a time; the per-address sign-in
+  throttle and the `auth.locked` audit trail are the mitigation until email (D6) enables a reset flow.
+
 ## 2026-12-26 — Demo seed and ngrok diagnostics (`chore/demo-seed`)
 
 - `pnpm run demo:seed` (`backend/src/scripts/seed-demo.ts`): through the public API only — three TEST programs (two NL,
