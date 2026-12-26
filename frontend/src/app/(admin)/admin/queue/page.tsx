@@ -13,7 +13,7 @@ export default function QueuePage() {
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-4 py-8">
       <header className="flex flex-col gap-1">
-        <h1 className="font-serif text-3xl text-ink">Verification queue</h1>
+        <h1 className="font-display text-3xl text-ink">Verification queue</h1>
         <p className="text-ink/80">
           Everything here is shown to students as stale or conflicting until you deal with it. Open the page, check the
           facts that cite it, fix any fact that changed, then mark the source re-verified.
@@ -31,7 +31,7 @@ async function Queue() {
   const q = await getVerificationQueue();
   const empty = !q.changed.length && !q.unreachable.length && !q.due.length && !q.conflicts.length;
   if (empty) {
-    return <p className="rounded-xl border border-line bg-white p-5 text-ink">Nothing needs you right now.</p>;
+    return <p className="rounded-xl border border-line bg-surface-strong p-5 text-ink">Nothing needs you right now.</p>;
   }
   return (
     <>

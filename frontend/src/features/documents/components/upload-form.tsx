@@ -169,7 +169,7 @@ export function UploadForm({ qualifications, tests }: { qualifications: LinkOpti
           disabled={busy}
           aria-invalid={fieldErrors.file ? true : undefined}
           aria-describedby="field-file-hint"
-          className="text-sm text-ink file:mr-3 file:rounded-md file:border file:border-line file:bg-white file:px-3 file:py-2 file:text-sm file:text-ink"
+          className="text-sm text-ink file:mr-3 file:rounded-md file:border file:border-line file:bg-surface-strong file:px-3 file:py-2 file:text-sm file:text-ink"
         />
         <p id="field-file-hint" className="text-xs text-ink/60">
           PDF, JPG or PNG, up to 10 MB. A clear scan of every page works best.

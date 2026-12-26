@@ -15,7 +15,7 @@ export default function PortalsPage() {
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-4 py-8">
       <header className="flex flex-col gap-1">
-        <h1 className="font-serif text-3xl text-ink">Application portals</h1>
+        <h1 className="font-display text-3xl text-ink">Application portals</h1>
         <p className="text-ink/80">Where students apply: Uni-Assist, Studielink or a university’s own portal.</p>
       </header>
       <Suspense fallback={<p className="text-ink/60">Loading portals…</p>}>

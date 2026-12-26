@@ -47,7 +47,7 @@ export function FormTextarea({
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : hint ? `${id}-hint` : undefined}
         className={[
-          'rounded-md border bg-white px-3 py-2.5 text-base text-ink outline-none',
+          'rounded-md border bg-surface-strong px-3 py-2.5 text-base text-ink outline-none',
           'focus-visible:ring-2 focus-visible:ring-teal/40',
           error ? 'border-rust' : 'border-line focus-visible:border-teal',
         ].join(' ')}

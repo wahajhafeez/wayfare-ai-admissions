@@ -16,7 +16,7 @@ export default function MatchesPage() {
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-4 py-8">
       <header className="flex flex-col gap-2">
-        <h1 className="font-serif text-3xl text-ink">Programs that fit your profile</h1>
+        <h1 className="font-display text-3xl text-ink">Programs that fit your profile</h1>
         <p className="text-sm text-ink/70">{MATCH_DISCLAIMER}</p>
       </header>
       <Suspense fallback={<p className="text-ink/60">Checking requirements…</p>}>
@@ -32,7 +32,7 @@ async function Matches() {
   const res = await getMatches();
   if (!res.profileReady) {
     return (
-      <section className="rounded-xl border border-line bg-white p-5">
+      <section className="rounded-xl border border-line bg-surface-strong p-5">
         <p className="font-medium text-ink">Add these to your profile first:</p>
         <ul className="mt-2 list-disc pl-5 text-ink/80">
           {res.missing.map((m) => (
@@ -47,7 +47,7 @@ async function Matches() {
   }
   if (res.matches.length === 0) {
     return (
-      <p className="rounded-xl border border-line bg-white p-5 text-ink">
+      <p className="rounded-xl border border-line bg-surface-strong p-5 text-ink">
         No verified programs for your degree level and countries yet. Wayfare only lists programs whose requirements it has
         checked on official pages — more are added every week.
       </p>
@@ -62,12 +62,12 @@ async function Matches() {
         return (
           <section key={bucket} className="flex flex-col gap-3">
             <div>
-              <h2 className="font-serif text-xl text-ink">{label.title}</h2>
+              <h2 className="font-display text-xl text-ink">{label.title}</h2>
               <p className="text-sm text-ink/70">{label.hint}</p>
             </div>
             <ul className="flex flex-col gap-3">
               {items.map((m) => (
-                <li key={m.program.id} className="flex flex-col gap-3 rounded-xl border border-line bg-white p-4">
+                <li key={m.program.id} className="flex flex-col gap-3 rounded-xl border border-line bg-surface-strong p-4">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <Link href={`/matches/${m.program.id}`} className="font-medium text-ink hover:text-teal">
@@ -101,7 +101,7 @@ async function Matches() {
                     </div>
                   )}
                   <div className="flex flex-wrap gap-2">
-                    <Link href={`/matches/${m.program.id}`} className="rounded-md border border-line px-4 py-2.5 text-sm font-medium text-ink hover:bg-paper-deep">
+                    <Link href={`/matches/${m.program.id}`} className="rounded-md border border-line px-4 py-2.5 text-sm font-medium text-ink hover:bg-teal-tint">
                       See why
                     </Link>
                     <ShortlistButton programId={m.program.id} shortlisted={m.shortlisted} />

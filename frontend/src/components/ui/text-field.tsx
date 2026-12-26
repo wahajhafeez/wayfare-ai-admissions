@@ -26,14 +26,14 @@ export function TextField({ label, name, error, hint, className = '', ...input }
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy || undefined}
         className={[
-          'rounded-md border bg-white px-3 py-2.5 text-base text-ink outline-none transition',
+          'rounded-md border bg-paper-deep px-3 py-2.5 text-base text-ink outline-none transition',
           'focus-visible:ring-2 focus-visible:ring-teal/40',
-          error ? 'border-rust' : 'border-line focus-visible:border-teal',
+          error ? 'border-rust' : 'border-line-strong focus-visible:border-teal',
           className,
         ].join(' ')}
       />
       {hint && !error && (
-        <p id={`${id}-hint`} className="text-xs text-ink/60">
+        <p id={`${id}-hint`} className="text-xs text-ink-soft">
           {hint}
         </p>
       )}

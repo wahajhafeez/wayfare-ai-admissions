@@ -16,8 +16,12 @@ and update `docs/IMPLEMENTATION_PROGRESS.md`.
   (branch `feat/tasks-board-profile-steps`, 2026-12-18).
 - [x] Landing page, sign-in / sign-up layout, and profile steps that stay open after a save (Wahaj's call)
   (branch `feat/landing-auth-ux`, 2026-12-18).
-- [ ] Still rough: the documents upload has no drag-and-drop; the document reading (review) screen, the match
-  detail page and all admin screens were not touched.
+- [x] **Dark "glass" theme** (Wahaj, 2026-12-19; branch `feat/dark-glass-theme`, 2026-12-23): light + dark,
+  translucent sidebar / top bar / content sheet, Inter, 18px radii, theme switch; applied to every student,
+  admin, landing and auth screen through the token layer and `components/layout/app-shell.tsx`. Prototype:
+  `claude/ui-prototype-glass.html` in the claude.ai Project.
+- [ ] Still rough: the documents upload has no drag-and-drop; the document reading (review) screen and the
+  admin forms kept their layout (only restyled).
 - [ ] Look at it in a real browser on the Windows machine with Docker data (so far checked on the review
   harness with TEST data, desktop 1100 px and phone 390 px).
 
@@ -133,6 +137,10 @@ Dependencies and tooling:
   pull-request template with the security checklist.
 
 ## P1 — to take money and go live
+- [ ] **`script-src` CSP** (with D5): the theme-init inline script in `frontend/src/app/layout.tsx` is a static
+  literal; allow it by **hash** (`'sha256-…'`), not a nonce — a nonce needs `headers()` in the root layout, which
+  makes every route dynamic under `cacheComponents`. Move the literal to `src/lib/theme-init.ts` and compute the hash
+  in `next.config.ts`.
 - [ ] **D4 payment provider** for PKR: implement `PaymentProvider`, hosted checkout, signed webhook `POST /billing/webhook/:provider` → existing `markPaid`; failed/cancelled UI; refunds.
 - [ ] Validate the assessment price (placeholder Rs 5,000 via `ASSESSMENT_PRICE_MINOR`).
 - [ ] **D5 hosting** (web, API, worker) + managed Postgres with pgvector.

@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: 'Test checkout' };
 export default function TestCheckoutPage(props: PageProps<'/assessment/test-checkout/[id]'>) {
   return (
     <main className="mx-auto flex w-full max-w-xl flex-1 flex-col gap-6 px-4 py-8">
-      <h1 className="font-serif text-3xl text-ink">Test checkout</h1>
+      <h1 className="font-display text-3xl text-ink">Test checkout</h1>
       <Suspense fallback={<p className="text-ink/60">Loading…</p>}>
         <Checkout params={props.params} />
       </Suspense>
@@ -28,7 +28,7 @@ async function Checkout({ params }: { params: Promise<{ id: string }> }) {
   if (!a.testMode) notFound();
   if (a.hasAssessment) {
     return (
-      <p className="rounded-xl border border-line bg-white p-5 text-ink">
+      <p className="rounded-xl border border-line bg-surface-strong p-5 text-ink">
         Already paid.{' '}
         <Link href="/roadmap" className="font-medium text-teal hover:underline">
           Open my roadmap →
@@ -38,7 +38,7 @@ async function Checkout({ params }: { params: Promise<{ id: string }> }) {
   }
   if (a.pendingPayment?.id !== id) notFound();
   return (
-    <section className="flex flex-col gap-4 rounded-xl border-2 border-dashed border-brass bg-white p-5">
+    <section className="flex flex-col gap-4 rounded-xl border-2 border-dashed border-brass bg-surface-strong p-5">
       <p className="font-mono text-xs uppercase tracking-wide text-ink/70">TEST payment — no money moves</p>
       <p className="text-ink">
         One-time assessment · <span className="font-medium">{formatMoney(a.pendingPayment.amount)}</span>

@@ -14,7 +14,7 @@ export default function DocumentsPage() {
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-4 py-8">
       <div>
-        <h1 className="font-serif text-3xl text-ink">Documents</h1>
+        <h1 className="font-display text-3xl text-ink">Documents</h1>
         <p className="mt-1 text-sm text-ink/70">
           Only you can see these files. Downloads use links that expire after a few minutes, and
           Wayfare will ask you before any AI reads a document.
@@ -46,14 +46,14 @@ async function Documents() {
 
   return (
     <>
-      <section aria-labelledby="upload-heading" className="rounded-xl border border-line bg-white p-5">
-        <h2 id="upload-heading" className="mb-4 font-serif text-xl text-ink">
+      <section aria-labelledby="upload-heading" className="rounded-xl border border-line bg-surface-strong p-5">
+        <h2 id="upload-heading" className="mb-4 font-display text-xl text-ink">
           Upload a document
         </h2>
         <UploadForm qualifications={qualifications} tests={tests} />
       </section>
       <section aria-labelledby="list-heading" className="flex flex-col gap-3">
-        <h2 id="list-heading" className="font-serif text-xl text-ink">
+        <h2 id="list-heading" className="font-display text-xl text-ink">
           Your documents
         </h2>
         <DocumentList documents={documents} linkLabels={linkLabels} />

@@ -168,14 +168,14 @@ export function EducationForm({ record, onDone }: { record?: EducationRecord; on
                 name="subjectName"
                 defaultValue={row.name}
                 placeholder="Subject"
-                className="min-w-0 flex-1 rounded-md border border-line bg-white px-3 py-2 text-sm"
+                className="min-w-0 flex-1 rounded-md border border-line bg-surface-strong px-3 py-2 text-sm"
               />
               <input
                 aria-label={`Grade for subject ${i + 1}`}
                 name="subjectGrade"
                 defaultValue={row.grade}
                 placeholder="Grade"
-                className="w-24 rounded-md border border-line bg-white px-3 py-2 text-sm"
+                className="w-24 rounded-md border border-line bg-surface-strong px-3 py-2 text-sm"
               />
               {subjects.length > 1 && (
                 <button

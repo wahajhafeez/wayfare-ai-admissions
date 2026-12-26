@@ -16,7 +16,7 @@ export default function RoadmapPage() {
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-4 py-8">
       <header className="flex flex-col gap-2">
-        <h1 className="font-serif text-3xl text-ink">Your roadmap</h1>
+        <h1 className="font-display text-3xl text-ink">Your roadmap</h1>
         <p className="text-sm text-ink/70">{ROADMAP_DISCLAIMER}</p>
       </header>
       <Suspense fallback={<p className="text-ink/60">Loading your plan…</p>}>
@@ -39,7 +39,7 @@ async function Roadmap() {
 
   if (!hasAssessment) {
     return (
-      <section className="flex flex-col gap-3 rounded-xl border border-line bg-white p-5">
+      <section className="flex flex-col gap-3 rounded-xl border border-line bg-surface-strong p-5">
         <p className="text-ink">
           Your roadmap and attestation checklist are part of the one-time assessment. Shortlist programs on{' '}
           <Link href="/matches" className="font-medium text-teal hover:underline">
@@ -47,7 +47,7 @@ async function Roadmap() {
           </Link>{' '}
           first, then get your plan.
         </p>
-        <Link href="/assessment" className="self-start rounded-md bg-teal px-4 py-2.5 text-sm font-medium text-white hover:bg-teal-strong">
+        <Link href="/assessment" className="self-start rounded-md bg-teal px-4 py-2.5 text-sm font-medium text-on-teal hover:bg-teal-strong">
           See what’s included
         </Link>
       </section>
@@ -56,7 +56,7 @@ async function Roadmap() {
 
   if (!roadmap) {
     return (
-      <section className="flex flex-col gap-3 rounded-xl border border-line bg-white p-5">
+      <section className="flex flex-col gap-3 rounded-xl border border-line bg-surface-strong p-5">
         <p className="text-ink">Build your plan from the programs on your list. You can rebuild it any time your list changes.</p>
         <GenerateRoadmapButton label="Build my roadmap" />
       </section>
@@ -68,7 +68,7 @@ async function Roadmap() {
   const anchorTask = roadmap.tasks.find((t) => t.kind === 'application' && t.dueOn !== null && t.dueOn === roadmap.anchorDeadline);
   return (
     <>
-      <section className="flex flex-col gap-3 rounded-xl border border-line bg-white p-5">
+      <section className="flex flex-col gap-3 rounded-xl border border-line bg-surface-strong p-5">
         <p className="font-mono text-xs text-ink/70">
           built {roadmap.generatedAt.slice(0, 10)}
           {roadmap.anchorDeadline ? ` · first deadline ${roadmap.anchorDeadline}` : ' · no upcoming deadline on your list'}
@@ -86,7 +86,7 @@ async function Roadmap() {
           </p>
         )}
         <div className="flex flex-wrap gap-3">
-          <Link href="/tasks" className="rounded-md bg-teal px-4 py-2.5 text-sm font-medium text-white hover:bg-teal-strong">
+          <Link href="/tasks" className="rounded-md bg-teal px-4 py-2.5 text-sm font-medium text-on-teal hover:bg-teal-strong">
             Open my tasks
           </Link>
           <GenerateRoadmapButton label="Rebuild from my list" />
@@ -94,9 +94,9 @@ async function Roadmap() {
       </section>
 
       <section className="flex flex-col gap-3">
-        <h2 className="font-serif text-xl text-ink">Document checklist</h2>
+        <h2 className="font-display text-xl text-ink">Document checklist</h2>
         {roadmap.checklist.length === 0 ? (
-          <p className="rounded-xl border border-line bg-white p-5 text-sm text-ink/80">
+          <p className="rounded-xl border border-line bg-surface-strong p-5 text-sm text-ink/80">
             No verified attestation steps apply to you yet. Wayfare adds HEC, IBCC, MOFA and embassy steps only after
             checking them on official pages — until then, confirm with your university’s international office.
           </p>
@@ -106,7 +106,7 @@ async function Roadmap() {
               const est = estimate(s.processingDaysMin, s.processingDaysMax);
               const waitsFor = roadmap.checklist.filter((o) => s.dependsOnStepIds.includes(o.id));
               return (
-                <li key={s.id} className="flex flex-col gap-2 rounded-xl border border-line bg-white p-4">
+                <li key={s.id} className="flex flex-col gap-2 rounded-xl border border-line bg-surface-strong p-4">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <p className="font-medium text-ink">
                       {s.order}. {s.title}

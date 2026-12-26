@@ -17,7 +17,7 @@ export const metadata: Metadata = { title: 'Tasks' };
 export default function TasksPage({ searchParams }: PageProps<'/tasks'>) {
   return (
     <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-8">
-      <h1 className="font-serif text-3xl text-ink">Your tasks</h1>
+      <h1 className="font-display text-3xl text-ink">Your tasks</h1>
       <Suspense fallback={<p className="text-ink/60">Loading tasks…</p>}>
         <Tasks searchParams={searchParams} />
       </Suspense>
@@ -35,7 +35,7 @@ const COLUMN_STYLE = {
 function TaskCard({ task, titleByKey, showWeek }: { task: RoadmapTask; titleByKey: Map<string, string>; showWeek: boolean }) {
   const done = task.status === 'done';
   return (
-    <li className={`flex flex-col gap-2 rounded-xl border bg-white p-4 transition ${task.atRisk && !done ? 'border-rust/50' : 'border-line'}`}>
+    <li className={`flex flex-col gap-2 rounded-xl border bg-surface-strong p-4 transition ${task.atRisk && !done ? 'border-rust/50' : 'border-line'}`}>
       <div className="flex items-start justify-between gap-2">
         <p className={`font-medium ${done ? 'text-ink/60 line-through' : 'text-ink'}`}>{task.title}</p>
         <TaskStatusSelect taskId={task.id} status={task.status} label={task.title} />
@@ -75,10 +75,10 @@ async function Tasks({ searchParams }: { searchParams: PageProps<'/tasks'>['sear
   const { roadmap } = await getRoadmap();
   if (!roadmap) {
     return (
-      <section className="flex flex-col items-start gap-3 rounded-xl border border-line bg-white p-6">
+      <section className="flex flex-col items-start gap-3 rounded-xl border border-line bg-surface-strong p-6">
         <p className="font-medium text-ink">No tasks yet</p>
         <p className="text-sm text-ink/70">Your tasks come from your roadmap: the programs on your list, their deadlines and your attestation steps.</p>
-        <Link href="/roadmap" className="rounded-md bg-teal px-4 py-2.5 text-sm font-medium text-white transition hover:bg-teal-strong">
+        <Link href="/roadmap" className="rounded-md bg-teal px-4 py-2.5 text-sm font-medium text-on-teal transition hover:bg-teal-strong">
           Go to my roadmap →
         </Link>
       </section>
@@ -88,11 +88,11 @@ async function Tasks({ searchParams }: { searchParams: PageProps<'/tasks'>['sear
   const done = tasks.filter((t) => t.status === 'done').length;
   const titleByKey = new Map(tasks.map((t) => [t.key, t.title]));
   const tab = (active: boolean) =>
-    `rounded-full px-3 py-1.5 text-sm transition ${active ? 'bg-teal font-medium text-white' : 'text-ink/80 hover:bg-paper-deep'}`;
+    `rounded-full px-3 py-1.5 text-sm transition ${active ? 'bg-teal font-medium text-on-teal' : 'text-ink/80 hover:bg-teal-tint'}`;
 
   return (
     <>
-      <section className="flex flex-col gap-3 rounded-xl border border-line bg-white p-5">
+      <section className="flex flex-col gap-3 rounded-xl border border-line bg-surface-strong p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="font-mono text-sm text-ink">
             {done} of {tasks.length} done
@@ -119,7 +119,7 @@ async function Tasks({ searchParams }: { searchParams: PageProps<'/tasks'>['sear
       {byWeek ? (
         groupByWeek(tasks).map(([week, list]) => (
           <section key={week} className="flex flex-col gap-3">
-            <h2 className="font-serif text-xl text-ink">Week {week}</h2>
+            <h2 className="font-display text-xl text-ink">Week {week}</h2>
             <ul className="grid gap-3 md:grid-cols-2">
               {list.map((t) => (
                 <TaskCard key={t.id} task={t} titleByKey={titleByKey} showWeek={false} />

@@ -3,9 +3,9 @@ import type { ReactNode } from 'react';
 /** A white card with a heading — the building block of admin pages. */
 export function AdminSection({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
   return (
-    <section className="flex flex-col gap-4 rounded-xl border border-line bg-white p-5">
+    <section className="flex flex-col gap-4 rounded-xl border border-line bg-surface-strong p-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-serif text-xl text-ink">{title}</h2>
+        <h2 className="font-display text-xl text-ink">{title}</h2>
         {aside}
       </div>
       {children}

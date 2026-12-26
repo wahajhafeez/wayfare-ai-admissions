@@ -55,7 +55,7 @@ export function TaskStatusSelect({ taskId, status, label }: { taskId: string; st
             } else setError(undefined);
           });
         }}
-        className="rounded-md border border-line bg-white px-2 py-1.5 text-sm text-ink focus-visible:ring-2 focus-visible:ring-teal/40"
+        className="rounded-md border border-line bg-surface-strong px-2 py-1.5 text-sm text-ink focus-visible:ring-2 focus-visible:ring-teal/40"
       >
         {TASK_STATUSES.map((s) => (
           <option key={s} value={s}>

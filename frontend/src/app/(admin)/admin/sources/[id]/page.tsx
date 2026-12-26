@@ -36,7 +36,7 @@ async function EditSource({ params }: { params: PageProps<'/admin/sources/[id]'>
   return (
     <>
       <header className="flex flex-col gap-1">
-        <h1 className="font-serif text-3xl text-ink">{source.title}</h1>
+        <h1 className="font-display text-3xl text-ink">{source.title}</h1>
         <a href={source.url} target="_blank" rel="noopener noreferrer" className="break-all text-sm text-teal hover:underline">
           {source.url}
         </a>

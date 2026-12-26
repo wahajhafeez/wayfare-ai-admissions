@@ -23,7 +23,7 @@ export default function ProfilePage() {
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-4 py-8">
       <div>
-        <h1 className="font-serif text-3xl text-ink">My profile</h1>
+        <h1 className="font-display text-3xl text-ink">My profile</h1>
         <p className="mt-1 text-sm text-ink/70">
           Your plans, qualifications and English test. Wayfare uses these to check program
           requirements and plan your documents.
@@ -56,16 +56,16 @@ function Step({
   // Always open: saving one qualification must not hide the form for the next one (Wahaj,
   // 2026-12-18). The student can fold a step by hand; it then shows its one-line summary.
   return (
-    <details id={id} open className="group scroll-mt-20 rounded-xl border border-line bg-white">
+    <details id={id} open className="group scroll-mt-20 rounded-xl border border-line bg-surface-strong">
       <summary className="flex cursor-pointer list-none items-center gap-3 rounded-xl p-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/40">
         <span
           aria-hidden
-          className={`flex size-8 shrink-0 items-center justify-center rounded-full border-2 font-mono text-sm ${done ? 'border-teal bg-teal text-white' : 'border-brass text-ink'}`}
+          className={`flex size-8 shrink-0 items-center justify-center rounded-full border-2 font-mono text-sm ${done ? 'border-teal bg-teal text-on-teal' : 'border-brass text-ink'}`}
         >
           {done ? '✓' : number}
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="font-serif text-xl text-ink">{title}</span>
+          <span className="font-display text-xl text-ink">{title}</span>
           <span className="truncate text-sm text-ink/70 group-open:hidden">{summary}</span>
         </span>
         <StatusTag tone={done ? 'ok' : 'progress'}>{done ? 'Done' : 'To do'}</StatusTag>

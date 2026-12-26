@@ -13,9 +13,9 @@ export function CompletenessCard({
 }) {
   const missing = completeness.items.filter((i) => !i.done);
   return (
-    <section aria-labelledby="completeness-heading" className="rounded-xl border border-line bg-white p-5">
+    <section aria-labelledby="completeness-heading" className="rounded-xl border border-line bg-surface-strong p-5">
       <div className="flex items-baseline justify-between gap-4">
-        <h2 id="completeness-heading" className="font-serif text-xl text-ink">
+        <h2 id="completeness-heading" className="font-display text-xl text-ink">
           Profile completeness
         </h2>
         <span className="font-mono text-sm text-ink">{completeness.percent}%</span>

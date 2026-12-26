@@ -31,23 +31,23 @@ async function AdminHome() {
   ];
   return (
     <>
-      <h1 className="font-serif text-3xl text-ink">Admin</h1>
+      <h1 className="font-display text-3xl text-ink">Admin</h1>
       <p className="text-ink/80">
         The catalog for Germany and the Netherlands. Every program, requirement and deadline must cite an official
         source you checked yourself. Nothing is deleted: wrong entries are retired.
       </p>
       <div className="grid gap-4 sm:grid-cols-3">
         {cards.map((c) => (
-          <Link key={c.href} href={c.href} className="rounded-xl border border-line bg-white p-4 hover:border-teal">
+          <Link key={c.href} href={c.href} className="rounded-xl border border-line bg-surface-strong p-4 hover:border-teal">
             <p className="font-mono text-xs uppercase tracking-wide text-brass">{c.label}</p>
-            <p className={`mt-1 font-serif text-3xl ${c.urgent ? 'text-status-attention-fg' : 'text-ink'}`}>
+            <p className={`mt-1 font-display text-3xl ${c.urgent ? 'text-status-attention-fg' : 'text-ink'}`}>
               {c.value}
               {c.value === 100 ? '+' : ''}
             </p>
           </Link>
         ))}
       </div>
-      <section className="rounded-xl border border-line bg-white p-5">
+      <section className="rounded-xl border border-line bg-surface-strong p-5">
         <p className="font-mono text-xs uppercase tracking-wide text-brass">How freshness works</p>
         <p className="mt-2 text-ink">
           Every 6 hours the worker re-checks sources that are due. An unchanged page moves its date forward; a changed

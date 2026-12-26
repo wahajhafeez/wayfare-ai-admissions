@@ -25,16 +25,16 @@ export function SelectField({ label, name, error, hint, children, className = ''
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy || undefined}
         className={[
-          'rounded-md border bg-white px-3 py-2.5 text-base text-ink outline-none',
+          'rounded-md border bg-paper-deep px-3 py-2.5 text-base text-ink outline-none',
           'focus-visible:ring-2 focus-visible:ring-teal/40',
-          error ? 'border-rust' : 'border-line focus-visible:border-teal',
+          error ? 'border-rust' : 'border-line-strong focus-visible:border-teal',
           className,
         ].join(' ')}
       >
         {children}
       </select>
       {hint && !error && (
-        <p id={`${id}-hint`} className="text-xs text-ink/60">
+        <p id={`${id}-hint`} className="text-xs text-ink-soft">
           {hint}
         </p>
       )}

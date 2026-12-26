@@ -156,8 +156,9 @@ pnpm run test:e2e
   `LayoutProps`/`PageProps`, etc.).
 - Server Components by default; `"use client"` only for interactivity, at the leaf.
 - Data comes from the API via `lib/api` (server-only). Never import backend code or touch the DB.
-- Design tokens only (`globals.css` `@theme`): ink, teal, brass, rust (urgency only), paper.
-  Serif headings, sans UI, mono for data labels (deadlines, confidence).
+- Design tokens only (`globals.css`, light + dark "glass" theme): ink, teal (accent), on-teal, brass,
+  rust (urgency only), paper, surface, line, status-*. Never `bg-white`/`text-white`.
+  Inter everywhere (`font-display` for headings), mono for data labels (deadlines, confidence).
 - Every AI-generated or fact-bearing value renders with a visible source/confidence indicator.
 - Row-cards over dense tables on mobile. Accessible by default (labels, focus states, contrast).
 

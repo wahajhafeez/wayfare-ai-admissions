@@ -33,7 +33,7 @@ export function EducationSection({ records }: { records: EducationRecord[] }) {
               <EducationForm record={r} onDone={close} />
             </li>
           ) : (
-            <li key={r.id} className="flex flex-col gap-2 rounded-xl border border-line bg-white p-4 sm:flex-row sm:items-start sm:justify-between">
+            <li key={r.id} className="flex flex-col gap-2 rounded-xl border border-line bg-surface-strong p-4 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0">
                 <p className="font-medium text-ink">{EDUCATION_LEVEL_LABELS[r.level]}</p>
                 <p className="text-sm text-ink/70">

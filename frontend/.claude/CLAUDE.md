@@ -29,7 +29,7 @@ It can't run alone: it needs the `@wayfare/shared` workspace (built) and the bac
 | `src/lib/auth/` | `getCurrentUser`, `requireUser`, `requireRole` (cached per request); cookie `wf_session` (`__Host-wf_session` in prod) |
 | `src/lib/forms/` | `validateForApi`, `formStateFromApiError`, `IDLE`/`FormState`, `keepValuesOnSubmit` |
 | `src/lib/env.ts` | `serverEnv()` — `API_URL`, validated lazily |
-| `src/app/globals.css` | Design tokens (`@theme`): ink, teal (action), brass (progress), rust (urgency only), paper, line, status-* |
+| `src/app/globals.css` | Design tokens, light + dark "glass" theme (`@theme inline` over CSS variables): ink, teal (accent), on-teal, brass (progress), rust (urgency only), paper, surface, line, status-*; `glass` utilities |
 
 Feature folder convention: `data.ts` (`import 'server-only'`, `cache()`-wrapped reads), `actions.ts`
 (`'use server'`), `form-data.ts` (FormData → API input), `labels.ts` (enum → copy), `components/`,

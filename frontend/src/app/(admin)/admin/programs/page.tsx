@@ -15,8 +15,8 @@ export default function ProgramsPage({ searchParams }: PageProps<'/admin/program
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-4 py-8">
       <header className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="font-serif text-3xl text-ink">Programs</h1>
-        <Link href="/admin/programs/new" className="rounded-md bg-teal px-4 py-2.5 text-sm font-medium text-white hover:bg-teal-strong">
+        <h1 className="font-display text-3xl text-ink">Programs</h1>
+        <Link href="/admin/programs/new" className="rounded-md bg-teal px-4 py-2.5 text-sm font-medium text-on-teal hover:bg-teal-strong">
           + Add a program
         </Link>
       </header>
