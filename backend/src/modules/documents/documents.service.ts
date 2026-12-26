@@ -361,11 +361,12 @@ export class DocumentsService {
     );
   }
 
-  /** Maintenance job: abandoned uploads of every student, in batches. Returns how many were removed. */
   /**
-   * Maintenance sweep. Bounded in time and in consecutive failures so that a storage outage never
-   * makes the job outlive its queue expiry and overlap the next run: whatever is left waits for the
-   * next sweep, which starts from the oldest rows again.
+   * Maintenance job: abandoned uploads of every student, in batches; returns how many were removed.
+   * Bounded in time and in consecutive failures so that a storage outage never makes the job outlive
+   * its queue expiry and overlap the next run. A row whose delete failed is touched, so it leaves the
+   * "older than the cutoff" window for one more period and the rows behind it get their turn: a few
+   * permanently failing keys can never block the sweep for everyone else.
    */
   async discardAbandonedUploads(
     now = new Date(),
@@ -405,6 +406,8 @@ export class DocumentsService {
           { documentId: doc.id, error: String(error) },
           'Failed to discard abandoned upload',
         );
+        // Push it to the back of the queue; best effort (if this fails too, the next run sees it).
+        await this.repo.touch(doc.id).catch(() => undefined);
       }
     }
     if (index < stale.length)

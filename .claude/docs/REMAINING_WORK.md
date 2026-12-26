@@ -90,8 +90,9 @@ Follow-ups from the security review of 2026-12-15 (all Low; branch `fix/upload-c
   tries both keys; the rejection is audited before the delete (branch `fix/rejected-upload-sweep`, 2026-12-18).
 - [x] (review of 2026-12-18) The sweep is sequential, up to 400 rows per run, with no time budget: during a
   storage outage `maintenance.cleanup` can outlive its 600 s expiry and overlap the next run. (fixed 2026-12-26,
-  branch `fix/review-lows`) The sweep stops after 5 minutes or 10 failures in a row and logs what is left;
-  `failStuckAnalyses` and the session purge run before it. e2e test in `documents.e2e-spec.ts`.
+  branch `fix/review-lows`) The sweep stops after 5 minutes or 10 failures in a row and logs what is left; a row whose
+  delete failed is touched so it moves behind the others (a few poison keys cannot block the sweep);
+  `failStuckAnalyses` and the session purge run before it. e2e tests in `documents.e2e-spec.ts`.
 - [x] (review of 2026-12-18) `POST /documents/:id/complete` has no throttle. (fixed 2026-12-26, branch
   `fix/review-lows`) 30 per minute **per user** (`UserThrottlerGuard`, keyed by session user, not address — behind
   the BFF every request shares one address); throttler config now lives in the global `RateLimitModule`.

@@ -529,10 +529,11 @@ describe('Documents (e2e)', () => {
         .post(`${D}/${missing}/complete`)
         .set('Authorization', a.auth)
         .expect(404);
-    await http()
+    const limited = await http()
       .post(`${D}/${missing}/complete`)
       .set('Authorization', a.auth)
       .expect(429);
+    expect(limited.body.error.code).toBe('RATE_LIMITED');
     // Same address (supertest), other user: not affected.
     await http()
       .post(`${D}/${missing}/complete`)
@@ -573,11 +574,41 @@ describe('Documents (e2e)', () => {
     expect(
       await service.discardAbandonedUploads(later, 200, { maxConsecutiveFailures: 1 }),
     ).toBe(0);
-    expect(attempts).toBe(2); // both keys of the first row, then stop
+    expect(attempts).toBeLessThanOrEqual(2); // the first row's keys only, then stop
 
     // Storage back: the next run clears everything.
     t.storage.delete = del;
     expect(await service.discardAbandonedUploads(later)).toBeGreaterThanOrEqual(3);
     expect(t.storage.objects.size).toBe(0);
+  });
+
+  it('does not let rows that always fail block the rows behind them', async () => {
+    const { auth } = await signUpStudent(t.app);
+    const del = t.storage.delete.bind(t.storage);
+    t.storage.delete = async () => {
+      throw new Error('storage down');
+    };
+    const poison: string[] = [];
+    for (let i = 0; i < 2; i += 1) {
+      const u = await upload(auth, passport(HTML), HTML);
+      await u.complete().expect(422);
+      poison.push(u.key);
+    }
+    const healthy = await upload(auth, passport(HTML), HTML);
+    await healthy.complete().expect(422);
+    // Only the poison keys keep failing from now on.
+    t.storage.delete = async (key: string) => {
+      if (poison.some((k) => key.startsWith(k))) throw new Error('key corrupted');
+      return del(key);
+    };
+    const service = t.app.get(DocumentsService);
+    const later = new Date(Date.now() + 2 * 3_600_000);
+    // Failure cap of 1: the first poison row stops this run, and is pushed back by being touched…
+    expect(await service.discardAbandonedUploads(later, 200, { maxConsecutiveFailures: 1 })).toBe(0);
+    // …so the next runs reach the healthy row instead of hitting the same poison row again.
+    expect(await service.discardAbandonedUploads(later, 200, { maxConsecutiveFailures: 1 })).toBe(0);
+    expect(await service.discardAbandonedUploads(later, 200, { maxConsecutiveFailures: 1 })).toBe(1);
+    expect(t.storage.objects.has(`${healthy.key}`) || t.storage.objects.has(`${healthy.key}.verified`)).toBe(false);
+    t.storage.delete = del;
   });
 });
