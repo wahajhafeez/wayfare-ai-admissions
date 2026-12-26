@@ -5,6 +5,7 @@ import { StatusTag } from '@/components/ui/status-tag';
 import { saveSourceAction } from '@/features/catalog/actions';
 import { ActionForm } from '@/features/catalog/components/action-form';
 import { AddPanel, AdminSection } from '@/features/catalog/components/admin-section';
+import { Pager, pickCursor } from '@/features/catalog/components/pager';
 import { SourceFields } from '@/features/catalog/components/catalog-fields';
 import { listSources } from '@/features/catalog/data';
 import { SOURCE_TYPE_LABELS } from '@/features/catalog/labels';
@@ -31,8 +32,16 @@ export default function SourcesPage({ searchParams }: PageProps<'/admin/sources'
 
 async function Sources({ searchParams }: { searchParams: PageProps<'/admin/sources'>['searchParams'] }) {
   await requireRole('platform_admin');
-  const staleOnly = (await searchParams).stale === 'true';
-  const { data: items } = await listSources(staleOnly ? 'true' : undefined);
+  const sp = await searchParams;
+  const staleOnly = sp.stale === 'true';
+  const cursor = pickCursor(sp.cursor);
+  const { data: items, nextCursor } = await listSources(staleOnly ? 'true' : undefined, cursor);
+  const pageHref = (c: string | undefined) => {
+    const q = new URLSearchParams();
+    if (staleOnly) q.set('stale', 'true');
+    if (c) q.set('cursor', c);
+    return q.size ? `/admin/sources?${q}` : '/admin/sources';
+  };
   return (
     <>
       <AddPanel label="+ Add a source">
@@ -73,6 +82,7 @@ async function Sources({ searchParams }: { searchParams: PageProps<'/admin/sourc
             ))}
           </ul>
         )}
+        <Pager cursor={cursor} nextCursor={nextCursor} shown={items.length} href={pageHref} />
       </AdminSection>
     </>
   );

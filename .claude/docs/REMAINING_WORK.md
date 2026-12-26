@@ -133,7 +133,9 @@ Reliability:
 - [x] `source.reverify` is not idempotent across its two steps. (fixed 2026-12-15)
 - [x] The "no probability" e2e check runs after `schema.parse`, which strips unknown keys; assert on the raw body. (fixed 2026-12-15) for matches. Catalog test still parses first.
 - [x] Duplicate element ids across admin forms (`field-${name}`); use `useId()`. (fixed 2026-12-15)
-- [ ] Admin lists stop at 100 rows with no paging. (Failed task/shortlist saves now show an error and there is an `error.tsx`: fixed 2026-12-15.)
+- [x] Admin lists stop at 100 rows with no paging. (fixed 2026-12-26, branch `feat/admin-list-paging`) Programs, sources and
+  universities read `?cursor=` and show "Next page →" / "← First page" (`features/catalog/components/pager.tsx`); a filter
+  change starts from the first page. (Failed task/shortlist saves now show an error and there is an `error.tsx`: fixed 2026-12-15.)
 
 Dependencies and tooling:
 - [x] **cross-spawn 7.0.6** (dev only, through eslint) had one Critical and two High advisories on Windows.
@@ -166,7 +168,9 @@ Dependencies and tooling:
 
 ## P2 — gaps in what's built
 - [ ] Copy student-confirmed extraction values into the profile.
-- [ ] "Re-verified → back to active" action for programs in `needs_reverification`.
+- [x] "Re-verified → back to active" action for programs in `needs_reverification`. (done 2026-12-26, branch
+  `feat/admin-list-paging`) `POST /admin/programs/:id/reactivate { note }`; the program page shows the notice and the form
+  while flagged; audit + verification log entry with the note. e2e in `verification.e2e-spec.ts`.
 - [ ] Per-section hashing for noisy source pages.
 - [x] Dashboard summary (matches, roadmap progress, at-risk tasks) — built 2026-12-17 (`feat/student-journey-ux`); this line was stale.
 - [ ] Narrow agent that **drafts** requirement rules from text for admin approval (never decides verdicts).

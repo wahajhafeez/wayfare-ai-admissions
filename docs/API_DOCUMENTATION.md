@@ -182,6 +182,7 @@ sources and programs are retired via `status`, program facts via `DELETE` (sets 
 | `GET /admin/programs/:id` | → `programDetailSchema` with live `requirements`, `languageRequirements`, `deadlines` (retired ones are hidden) |
 | `POST /admin/programs` | Body `programInputSchema` → `201 programDetailSchema`. Tuition in integer minor units: `0` = no tuition, `null` = not stated; a positive amount needs `tuitionCurrency` and `tuitionPeriod` |
 | `PUT /admin/programs/:id` | Body `programUpdateSchema` (input + `status: active \| needs_reverification \| retired`) |
+| `POST /admin/programs/:id/reactivate` | Body `reactivateProgramInputSchema` `{ note }` (required, 3–1000). Only from `needs_reverification` → `active`; 409 otherwise. Writes `program.reactivated` to the audit log and a `verified` entry with the note to the verification log |
 | `POST /admin/programs/:id/requirements` · `PUT …/:factId` · `DELETE …/:factId` | Body `requirementInputSchema` `{ kind, description, isMandatory, sourceId }`. `rule` (typed predicate) is added by T7 (D8) |
 | `POST /admin/programs/:id/language-requirements` · `PUT` · `DELETE` | Body `languageRequirementInputSchema` `{ test, minOverall, minSubscores?, waiverConditions?, sourceId }` — minimums checked against the test's own band |
 | `POST /admin/programs/:id/deadlines` · `PUT` · `DELETE` | Body `deadlineInputSchema` `{ kind, intakeSeason, intakeYear, dueOn, appliesTo?, timezone (IANA), sourceId }` |

@@ -427,3 +427,11 @@ backend e2e 81 · frontend 42.
   a 0–120 total that happens to be ≤ 6 can never "meet" a 1–6 requirement. The document-analysis validator flags
   TOEFL scores against the band the report's own test date implies.
 - Tests: shared 25 (+1), catalog contract (+2 assertions), matcher spec +2 assertions.
+## 2026-12-26 — Admin paging and "re-checked → active" (`feat/admin-list-paging`)
+
+- Programs, sources and universities lists page through the API's cursor (`?cursor=`, 100 rows a page) with
+  "Next page →" and "← First page" links; filters stay in the URL and reset the cursor (`pager.tsx`).
+- `POST /admin/programs/:id/reactivate { note }`: only from `needs_reverification`; audit row `program.reactivated` and
+  a `verified` verification-log entry carrying the admin's note. The program page shows a notice with the form while the
+  program is flagged (students meanwhile see every verdict as "uncertain", unchanged).
+- Tests: verification e2e extended (note required, log entry, 409 when not flagged). Frontend typecheck/lint green.

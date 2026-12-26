@@ -280,6 +280,12 @@ export const programUpdateSchema = z
   .superRefine(tuitionConsistent);
 export type ProgramUpdate = z.infer<typeof programUpdateSchema>;
 
+/** Admin re-checked every fact of a program flagged "needs re-verification" and sets it active again. */
+export const reactivateProgramInputSchema = z.object({
+  note: z.string().trim().min(3, { message: 'Say what you checked' }).max(1000),
+});
+export type ReactivateProgramInput = z.infer<typeof reactivateProgramInputSchema>;
+
 export const programSummarySchema = z.object({
   id: z.uuid(),
   name: z.string(),

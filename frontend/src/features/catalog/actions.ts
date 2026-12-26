@@ -9,6 +9,7 @@ import {
   programDetailSchema,
   programInputSchema,
   programUpdateSchema,
+  reactivateProgramInputSchema,
   requirementInputSchema,
   resolveConflictInputSchema,
   sourceInputSchema,
@@ -164,6 +165,14 @@ export async function verifySourceAction(id: string, _prev: FormState, fd: FormD
   const sourceId = uuid(id);
   if (!sourceId) return missing;
   return send(verifySourceInputSchema, verifyFromForm(fd), `/admin/sources/${sourceId}/verify`, 'POST');
+}
+
+/** The admin re-checked every fact of a flagged program: back to active, note in the log. */
+export async function reactivateProgramAction(id: string, _prev: FormState, fd: FormData): Promise<FormState> {
+  await requireRole('platform_admin'); // never rely on the page or the API alone (defence in depth)
+  const programId = uuid(id);
+  if (!programId) return missing;
+  return send(reactivateProgramInputSchema, { note: String(fd.get('note') ?? '') }, `/admin/programs/${programId}/reactivate`, 'POST');
 }
 
 /** Flags two sources disagreeing about a fact. The fact itself is not changed. */

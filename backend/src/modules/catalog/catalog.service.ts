@@ -20,6 +20,7 @@ import {
   type ProgramStatus,
   type ProgramSummary,
   type ProgramUpdate,
+  type ReactivateProgramInput,
   type Requirement,
   type RequirementInput,
   type University,
@@ -369,6 +370,57 @@ export class CatalogService {
       (tx) => this.repo.findProgramRow(id, tx),
     );
     if (!row) throw notFound('Program');
+    return this.getProgram(row.id);
+  }
+
+  /**
+   * The admin re-checked every fact of a program the re-verification job flagged, and sets it active
+   * again. Only from `needs_reverification` (an edit form handles every other status change), with a
+   * note that goes into the verification log beside the job's own "source changed" entry.
+   */
+  async reactivateProgram(
+    id: string,
+    input: ReactivateProgramInput,
+    actor: Actor,
+  ): Promise<ProgramDetail> {
+    const row = await this.repo.transaction(async (tx) => {
+      const before = await this.repo.findProgramRow(id, tx);
+      if (!before) throw notFound('Program');
+      if (before.status !== 'needs_reverification')
+        throw new AppException(
+          HttpStatus.CONFLICT,
+          ERROR_CODES.CONFLICT,
+          'Only a program that needs re-verification can be set active this way.',
+        );
+      const after = await this.repo.setProgramStatus(id, 'active', tx);
+      if (!after) throw notFound('Program');
+      await this.audit.record(
+        {
+          action: 'program.reactivated',
+          actorUserId: actor.userId,
+          entityType: 'program',
+          entityId: id,
+          metadata: { note: input.note },
+          ip: actor.meta.ip,
+          requestId: actor.meta.requestId,
+        },
+        tx,
+      );
+      await this.logs.record(
+        {
+          sourceId: after.sourceId,
+          entityType: 'program',
+          entityId: id,
+          action: 'verified',
+          previousValue: { status: before.status },
+          newValue: { status: after.status },
+          actor: { type: 'user', userId: actor.userId },
+          note: input.note,
+        },
+        tx,
+      );
+      return after;
+    });
     return this.getProgram(row.id);
   }
 

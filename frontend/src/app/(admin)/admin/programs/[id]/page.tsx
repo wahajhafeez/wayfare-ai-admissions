@@ -15,7 +15,7 @@ import {
   ProgramFields,
   RequirementFields,
 } from '@/features/catalog/components/catalog-fields';
-import { FlagConflictForm } from '@/features/catalog/components/verification';
+import { FlagConflictForm, ReactivateProgramForm } from '@/features/catalog/components/verification';
 import { getProgram, listPortals, listSources, listUniversities } from '@/features/catalog/data';
 import {
   DEADLINE_KIND_LABELS,
@@ -73,6 +73,8 @@ async function Program({ params }: { params: PageProps<'/admin/programs/[id]'>['
           </div>
         </details>
       </header>
+
+      {program.status === 'needs_reverification' && <ReactivateProgramForm programId={program.id} />}
 
       <Overview program={program} />
 
