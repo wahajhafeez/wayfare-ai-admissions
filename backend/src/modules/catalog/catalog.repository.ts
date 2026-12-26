@@ -288,20 +288,64 @@ export class CatalogRepository {
   }
 
   listDeadlines(programId: string): Promise<DeadlineRow[]> {
+    return this.listDeadlinesFor([programId]);
+  }
+
+  private listChildren(table: ChildTable, programId: string) {
+    return this.listChildrenFor(table, [programId]);
+  }
+
+  // ─── Batch loaders (one query per table for a whole list of programs) ───────
+
+  /** Program rows with university / country / portal for several ids, in no particular order. */
+  async findPrograms(ids: readonly string[]): Promise<ProgramDetailRow[]> {
+    if (ids.length === 0) return [];
+    return this.db
+      .select({
+        program: programs,
+        university: universities,
+        countryCode: countries.iso2,
+        portalName: applicationPortals.name,
+      })
+      .from(programs)
+      .innerJoin(universities, eq(universities.id, programs.universityId))
+      .innerJoin(countries, eq(countries.id, universities.countryId))
+      .leftJoin(
+        applicationPortals,
+        eq(applicationPortals.id, programs.portalId),
+      )
+      .where(inArray(programs.id, [...ids]));
+  }
+
+  listRequirementsFor(ids: readonly string[]): Promise<RequirementRow[]> {
+    return this.listChildrenFor(requirements, ids) as Promise<RequirementRow[]>;
+  }
+
+  listLanguageRequirementsFor(
+    ids: readonly string[],
+  ): Promise<LanguageRequirementRow[]> {
+    return this.listChildrenFor(languageRequirements, ids) as Promise<
+      LanguageRequirementRow[]
+    >;
+  }
+
+  async listDeadlinesFor(ids: readonly string[]): Promise<DeadlineRow[]> {
+    if (ids.length === 0) return [];
     return this.db
       .select()
       .from(deadlines)
       .where(
-        and(eq(deadlines.programId, programId), isNull(deadlines.retiredAt)),
+        and(inArray(deadlines.programId, [...ids]), isNull(deadlines.retiredAt)),
       )
       .orderBy(asc(deadlines.dueOn), asc(deadlines.id));
   }
 
-  private listChildren(table: ChildTable, programId: string) {
+  private async listChildrenFor(table: ChildTable, ids: readonly string[]) {
+    if (ids.length === 0) return [];
     return this.db
       .select()
       .from(table)
-      .where(and(eq(table.programId, programId), isNull(table.retiredAt)))
+      .where(and(inArray(table.programId, [...ids]), isNull(table.retiredAt)))
       .orderBy(asc(table.id));
   }
 

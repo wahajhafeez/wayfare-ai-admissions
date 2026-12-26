@@ -309,45 +309,83 @@ export class CatalogService {
   }
 
   async getProgram(id: string): Promise<ProgramDetail> {
-    const row = await this.repo.findProgram(id);
-    if (!row) throw notFound('Program');
-    const [reqs, langs, dates] = await Promise.all([
-      this.repo.listRequirements(id),
-      this.repo.listLanguageRequirements(id),
-      this.repo.listDeadlines(id),
+    const [detail] = await this.getPrograms([id]);
+    if (!detail) throw notFound('Program');
+    return detail;
+  }
+
+  /**
+   * Full details for several programs with a fixed number of queries (programs, three child
+   * tables, sources, open conflicts) instead of six per program — `GET /matches` loads every
+   * candidate this way. Unknown ids are left out; the order of `ids` is kept.
+   */
+  async getPrograms(ids: readonly string[]): Promise<ProgramDetail[]> {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return [];
+    const [rows, reqs, langs, dates] = await Promise.all([
+      this.repo.findPrograms(unique),
+      this.repo.listRequirementsFor(unique),
+      this.repo.listLanguageRequirementsFor(unique),
+      this.repo.listDeadlinesFor(unique),
     ]);
-    const refs = await this.sources.refsByIds([
-      row.program.sourceId,
-      ...reqs.map((r) => r.sourceId),
-      ...langs.map((r) => r.sourceId),
-      ...dates.map((r) => r.sourceId),
+    const [refs, open] = await Promise.all([
+      this.sources.refsByIds([
+        ...rows.map((r) => r.program.sourceId),
+        ...reqs.map((r) => r.sourceId),
+        ...langs.map((r) => r.sourceId),
+        ...dates.map((r) => r.sourceId),
+      ]),
+      this.conflicts.openKeys([
+        ...rows.map((r) => ({ type: 'program' as const, id: r.program.id })),
+        ...reqs.map((r) => ({ type: 'requirement' as const, id: r.id })),
+        ...langs.map((r) => ({
+          type: 'language_requirement' as const,
+          id: r.id,
+        })),
+        ...dates.map((r) => ({ type: 'deadline' as const, id: r.id })),
+      ]),
     ]);
-    const open = await this.conflicts.openKeys([
-      { type: 'program', id },
-      ...reqs.map((r) => ({ type: 'requirement' as const, id: r.id })),
-      ...langs.map((r) => ({
-        type: 'language_requirement' as const,
-        id: r.id,
-      })),
-      ...dates.map((r) => ({ type: 'deadline' as const, id: r.id })),
-    ]);
-    const detail = toProgramDetail(
-      row,
-      { requirements: reqs, languageRequirements: langs, deadlines: dates },
-      refs,
-    );
-    return {
-      ...flagged(detail, open.has(conflictKey('program', id))),
-      requirements: detail.requirements.map((r) =>
-        flagged(r, open.has(conflictKey('requirement', r.id))),
-      ),
-      languageRequirements: detail.languageRequirements.map((r) =>
-        flagged(r, open.has(conflictKey('language_requirement', r.id))),
-      ),
-      deadlines: detail.deadlines.map((d) =>
-        flagged(d, open.has(conflictKey('deadline', d.id))),
-      ),
+    const by = <T extends { programId: string }>(list: T[]) => {
+      const map = new Map<string, T[]>();
+      for (const item of list) {
+        const bucket = map.get(item.programId);
+        if (bucket) bucket.push(item);
+        else map.set(item.programId, [item]);
+      }
+      return map;
     };
+    const reqsBy = by(reqs);
+    const langsBy = by(langs);
+    const datesBy = by(dates);
+    const rowsBy = new Map(rows.map((r) => [r.program.id, r]));
+
+    return unique.flatMap((id) => {
+      const row = rowsBy.get(id);
+      if (!row) return [];
+      const detail = toProgramDetail(
+        row,
+        {
+          requirements: reqsBy.get(id) ?? [],
+          languageRequirements: langsBy.get(id) ?? [],
+          deadlines: datesBy.get(id) ?? [],
+        },
+        refs,
+      );
+      return [
+        {
+          ...flagged(detail, open.has(conflictKey('program', id))),
+          requirements: detail.requirements.map((r) =>
+            flagged(r, open.has(conflictKey('requirement', r.id))),
+          ),
+          languageRequirements: detail.languageRequirements.map((r) =>
+            flagged(r, open.has(conflictKey('language_requirement', r.id))),
+          ),
+          deadlines: detail.deadlines.map((d) =>
+            flagged(d, open.has(conflictKey('deadline', d.id))),
+          ),
+        },
+      ];
+    });
   }
 
   async createProgram(
@@ -651,8 +689,7 @@ export class CatalogService {
     degreeLevel: ProgramDetail['degreeLevel'];
     countries: string[];
   }): Promise<ProgramDetail[]> {
-    const ids = await this.repo.activeProgramIds(filter);
-    return Promise.all(ids.map((id) => this.getProgram(id)));
+    return this.getPrograms(await this.repo.activeProgramIds(filter));
   }
 
   // ─── Verification (T6) ──────────────────────────────────────────────────────

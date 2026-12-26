@@ -1,3 +1,4 @@
+import { vi } from 'vitest';
 import {
   countrySchema,
   pageSchema,
@@ -15,6 +16,9 @@ import {
   sources,
   users,
 } from '../src/database/schema/index.js';
+import { CatalogRepository } from '../src/modules/catalog/catalog.repository.js';
+import { CatalogService } from '../src/modules/catalog/catalog.service.js';
+import { seedProgram as seedFullProgram } from './factories/catalog.js';
 import { signUpStudent } from './factories/users.js';
 import { createTestApp, type TestApp } from './helpers/test-app.js';
 
@@ -164,6 +168,38 @@ describe('Catalog (e2e)', () => {
     await post(body).expect(201);
     const dup = await post(body).expect(409);
     expect(dup.body.error.code).toBe('CONFLICT');
+  });
+
+  it('loads many programs with a fixed number of queries, in the order asked, dropping unknown ids', async () => {
+    const admin = await signUpAdmin();
+    const a = await seedFullProgram(t.app, admin.auth, { country: 'DE' });
+    const b = await seedFullProgram(t.app, admin.auth, { country: 'NL' });
+    const c = await seedFullProgram(t.app, admin.auth, { minCgpa: 3.5 });
+    const catalog = t.app.get(CatalogService);
+    const repo = t.app.get(CatalogRepository);
+    const one = await Promise.all([a, b, c].map((p) => catalog.getProgram(p.program.id)));
+
+    const spies = {
+      findPrograms: vi.spyOn(repo, 'findPrograms'),
+      reqs: vi.spyOn(repo, 'listRequirementsFor'),
+      langs: vi.spyOn(repo, 'listLanguageRequirementsFor'),
+      dates: vi.spyOn(repo, 'listDeadlinesFor'),
+      single: vi.spyOn(repo, 'findProgram'),
+    };
+    const many = await catalog.getPrograms([
+      c.program.id,
+      '019b0000-0000-7000-8000-00000000dead',
+      a.program.id,
+      b.program.id,
+      a.program.id, // repeated → once
+    ]);
+    expect(many.map((p) => p.id)).toEqual([c.program.id, a.program.id, b.program.id]);
+    expect(many).toEqual([one[2], one[0], one[1]]);
+    for (const key of ['findPrograms', 'reqs', 'langs', 'dates'] as const) {
+      expect(spies[key]).toHaveBeenCalledTimes(1);
+    }
+    expect(spies.single).not.toHaveBeenCalled();
+    expect(await catalog.getPrograms([])).toEqual([]);
   });
 
   it('creates a program with sourced facts and returns freshness on every fact', async () => {
