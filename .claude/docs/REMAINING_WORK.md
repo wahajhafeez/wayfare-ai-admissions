@@ -134,6 +134,8 @@ Reliability:
 Dependencies and tooling:
 - [x] **cross-spawn 7.0.6** (dev only, through eslint) had one Critical and two High advisories on Windows.
   Forced to 7.1.2 with `overrides` in `pnpm-workspace.yaml` (2026-12-13). `pnpm audit`: no Critical or High left.
+- [x] **vite 8.3.5** (dev only, through vitest): Critical, network-exposed dev server RCE (vulnerable <8.3.7). Bumped the
+  root pin to 8.3.7 on 2026-12-26 (`chore/ci-workflow`); CI's `pnpm audit --audit-level high` would have failed on it.
 - [ ] `pnpm audit` still lists 3 Moderate advisories: minimatch 10.2.6 (through `@nestjs/cli` and
   `eslint-config-next`, fixed in 11.0.8) and esbuild 0.18.20 (through `drizzle-kit`). Security rule 5.4 allows
   90 days (until 2027-03-13). Both are dev tools only.
