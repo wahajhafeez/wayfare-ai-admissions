@@ -13,14 +13,18 @@ import {
 import { Throttle } from '@nestjs/throttler';
 import {
   analyzeDocumentRequestSchema,
+  applyExtractionRequestSchema,
   createUploadRequestSchema,
   reviewExtractionRequestSchema,
+  type ApplyExtractionRequest,
+  type ApplyExtractionResponse,
   type CreateUploadData,
   type CreateUploadResponse,
   type DocumentDto,
   type DocumentListResponse,
   type DownloadUrlResponse,
   type ExtractionDto,
+  type ProfileSuggestions,
   type ReviewExtractionRequest,
 } from '@wayfare/shared';
 import type { Request } from 'express';
@@ -142,5 +146,25 @@ export class DocumentsController {
       body,
       requestMeta(req),
     );
+  }
+
+  @Get(':id/extraction/profile-changes')
+  profileChanges(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id', idParam) id: string,
+  ): Promise<ProfileSuggestions> {
+    return this.analysis.profileChanges(auth.userId, id);
+  }
+
+  @Post(':id/extraction/apply')
+  @HttpCode(200)
+  applyExtraction(
+    @CurrentAuth() auth: AuthContext,
+    @Param('id', idParam) id: string,
+    @Body(new ZodValidationPipe(applyExtractionRequestSchema))
+    body: ApplyExtractionRequest,
+    @Req() req: Request,
+  ): Promise<ApplyExtractionResponse> {
+    return this.analysis.applyToProfile(auth.userId, id, body, requestMeta(req));
   }
 }

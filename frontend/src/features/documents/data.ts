@@ -3,8 +3,10 @@ import {
   documentListResponseSchema,
   documentSchema,
   extractionSchema,
+  profileSuggestionsSchema,
   type DocumentDto,
   type ExtractionDto,
+  type ProfileSuggestions,
 } from '@wayfare/shared';
 import { cache } from 'react';
 import { ApiError } from '@/lib/api/api-error';
@@ -33,4 +35,10 @@ export const getMyDocument = cache(
 export const getExtraction = cache(
   (id: string): Promise<ExtractionDto | null> =>
     orNull(() => apiRequest(`/documents/${id}/extraction`, extractionSchema)),
+);
+
+/** What the reading would change on the linked qualification or test; null before there is a reading. */
+export const getProfileChanges = cache(
+  (id: string): Promise<ProfileSuggestions | null> =>
+    orNull(() => apiRequest(`/documents/${id}/extraction/profile-changes`, profileSuggestionsSchema)),
 );

@@ -3,11 +3,19 @@ import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import {
   ERROR_CODES,
   MAX_ANALYSES_PER_DAY,
+  educationRecordInputSchema,
   isAnalyzable,
+  mergeEducationChanges,
+  mergeTestScoreChanges,
+  proposeProfileChanges,
+  testScoreInputSchema,
+  type ApplyExtractionRequest,
+  type ApplyExtractionResponse,
   type DocumentDto,
   type DocumentStatus,
   type ExtractedField,
   type ExtractionDto,
+  type ProfileSuggestions,
   type ReviewExtractionRequest,
 } from '@wayfare/shared';
 import { DocumentAnalysisAgent } from '../../ai/agents/document-analysis/document-analysis.agent.js';
@@ -333,6 +341,130 @@ export class DocumentAnalysisService {
       requestId: meta.requestId,
     });
     return toExtraction(updated, doc);
+  }
+
+  /** What the reading would change on the linked qualification or test — nothing is written. */
+  async profileChanges(userId: string, id: string): Promise<ProfileSuggestions> {
+    const { doc, row } = await this.readingOrThrow(userId, id);
+    return proposeProfileChanges(
+      row.fields,
+      doc.type,
+      await this.linkedRecord(userId, doc),
+    );
+  }
+
+  /**
+   * The student takes chosen values over into the profile. Their tick is the confirmation, so the
+   * fields are marked confirmed too. The whole merged record is validated by the profile's own
+   * schema, so a half-chosen set (a CGPA without its scale) is refused with field details.
+   */
+  async applyToProfile(
+    userId: string,
+    id: string,
+    body: ApplyExtractionRequest,
+    meta: RequestMeta,
+  ): Promise<ApplyExtractionResponse> {
+    const { doc, row } = await this.readingOrThrow(userId, id);
+    const linked = await this.linkedRecord(userId, doc);
+    if (!linked) {
+      throw new AppException(
+        HttpStatus.CONFLICT,
+        ERROR_CODES.CONFLICT,
+        'Link this document to a qualification or test on your profile first',
+      );
+    }
+    const before = proposeProfileChanges(row.fields, doc.type, linked);
+    const offered = new Set(before.changes.map((c) => c.sourceKey));
+    const notOffered = body.sourceKeys.filter((k) => !offered.has(k));
+    if (notOffered.length > 0) {
+      throw new AppException(
+        HttpStatus.BAD_REQUEST,
+        ERROR_CODES.VALIDATION_FAILED,
+        'Request is invalid',
+        notOffered.map((key) => ({
+          path: ['sourceKeys', key],
+          message: 'Nothing to take over from this field',
+        })),
+      );
+    }
+    const chosen = before.changes.filter((c) => body.sourceKeys.includes(c.sourceKey));
+    const invalid = (issues: { path: PropertyKey[]; message: string }[]) =>
+      new AppException(
+        HttpStatus.BAD_REQUEST,
+        ERROR_CODES.VALIDATION_FAILED,
+        'These values don’t fit together on your profile yet',
+        issues.map((i) => ({ path: i.path.map(String), message: i.message })),
+      );
+
+    if (linked.target === 'education_record') {
+      const parsed = educationRecordInputSchema.safeParse(
+        mergeEducationChanges(linked.record, chosen),
+      );
+      if (!parsed.success) throw invalid(parsed.error.issues);
+      await this.profiles.updateEducationRecord(userId, linked.record.id, parsed.data);
+    } else {
+      const parsed = testScoreInputSchema.safeParse(
+        mergeTestScoreChanges(linked.score, chosen),
+      );
+      if (!parsed.success) throw invalid(parsed.error.issues);
+      await this.profiles.updateTestScore(userId, linked.score.id, parsed.data);
+    }
+
+    // Taking a value over is confirming it.
+    const applied = new Set(chosen.map((c) => c.sourceKey));
+    const fields: ExtractedField[] = row.fields.map((f) =>
+      applied.has(f.key) && !f.confirmedByStudent
+        ? { ...f, confidence: 'high', evidence: 'Confirmed by the student', confirmedByStudent: true }
+        : f,
+    );
+    const summary = summarize(fields, row.detectedType === doc.type);
+    const updated = await this.repo.transaction(async (tx) => {
+      const ext = await this.repo.updateExtraction(
+        row.id,
+        { fields, ...summary, reviewedAt: new Date(), reviewedByUserId: userId },
+        tx,
+      );
+      await this.repo.update(
+        doc.id,
+        { status: summary.needsReview ? 'needs_review' : 'extracted' },
+        tx,
+      );
+      return ext;
+    });
+    await this.audit.record({
+      action: 'document.extraction_applied',
+      actorUserId: userId,
+      entityType: 'document',
+      entityId: doc.id,
+      metadata: {
+        target: linked.target,
+        linkedId: before.linkedId,
+        fields: [...applied],
+      },
+      ip: meta.ip,
+      requestId: meta.requestId,
+    });
+    const after = proposeProfileChanges(fields, doc.type, await this.linkedRecord(userId, doc));
+    return { applied: [...applied], suggestions: after, extraction: toExtraction(updated, doc) };
+  }
+
+  private async readingOrThrow(userId: string, id: string) {
+    const doc = await this.findOwnedOrThrow(userId, id);
+    const row = await this.repo.latestExtraction(doc.id);
+    if (!row || doc.status === 'processing') throw notFound('Reading');
+    return { doc, row };
+  }
+
+  /** The qualification or test this document was uploaded for, as the profile shows it. */
+  private async linkedRecord(userId: string, doc: DocumentRow) {
+    if (!doc.educationRecordId && !doc.testScoreId) return null;
+    const profile = await this.profiles.getMine(userId);
+    if (doc.educationRecordId) {
+      const record = profile.educationRecords.find((r) => r.id === doc.educationRecordId);
+      return record ? ({ target: 'education_record', record } as const) : null;
+    }
+    const score = profile.testScores.find((s) => s.id === doc.testScoreId);
+    return score ? ({ target: 'test_score', score } as const) : null;
   }
 
   private async findOwnedOrThrow(

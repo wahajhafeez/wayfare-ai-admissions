@@ -172,7 +172,10 @@ Dependencies and tooling:
 - [ ] Production hardening: secrets store, CSRF/rate-limit review, revoke update/delete on `audit_logs` for the app role.
 
 ## P2 — gaps in what's built
-- [ ] Copy student-confirmed extraction values into the profile.
+- [x] Copy student-confirmed extraction values into the profile. (done 2026-12-26, branch `feat/extraction-to-profile`)
+  `GET /documents/:id/extraction/profile-changes` lists, value by value, what the reading would change on the linked
+  qualification or test; `POST …/apply { sourceKeys }` copies the ticked ones through the profile's own schema (a half
+  set is refused with field details) and marks them confirmed. Document page: "Use these values on your profile".
 - [x] "Re-verified → back to active" action for programs in `needs_reverification`. (done 2026-12-26, branch
   `feat/admin-list-paging`) `POST /admin/programs/:id/reactivate { note }`; the program page shows the notice and the form
   while flagged; audit + verification log entry with the note. e2e in `verification.e2e-spec.ts`.

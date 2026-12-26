@@ -1,9 +1,12 @@
 import {
   MAX_ANALYSES_PER_DAY,
   analyzeDocumentResponseSchema,
+  applyExtractionResponseSchema,
   createUploadResponseSchema,
   documentSchema,
   extractionSchema,
+  profileResponseSchema,
+  profileSuggestionsSchema,
 } from '@wayfare/shared';
 import { and, eq } from 'drizzle-orm';
 import request from 'supertest';
@@ -202,6 +205,145 @@ describe('Document analysis (e2e)', () => {
       .set('Authorization', auth)
       .send({ fields: [{ key: 'passport_number', value: 'x' }] })
       .expect(400);
+  });
+
+  it('offers the reading as profile changes and applies the ticked ones to the linked qualification', async () => {
+    const { auth } = await signUpStudent(t.app);
+    const record = (
+      await http()
+        .post('/api/v1/profiles/me/education-records')
+        .set('Authorization', auth)
+        .send({
+          level: 'bachelor',
+          status: 'completed',
+          institution: 'SAMPLE University of Lahore',
+          awardingBody: 'Punjab',
+          gradingScheme: 'percentage',
+          gradeValue: 70,
+          completionYear: 2021,
+        })
+        .expect(201)
+    ).body as { id: string };
+    const created = createUploadResponseSchema.parse(
+      (
+        await http()
+          .post(D)
+          .set('Authorization', auth)
+          .send({
+            type: 'transcript',
+            educationRecordId: record.id,
+            fileName: 'SAMPLE.pdf',
+            contentType: 'application/pdf',
+            sizeBytes: PDF.byteLength,
+          })
+          .expect(201)
+      ).body,
+    );
+    const id = created.document.id;
+    t.storage.simulateUpload(t.storage.presignedPuts.at(-1)!.key, PDF);
+    await http().post(`${D}/${id}/complete`).set('Authorization', auth).expect(200);
+
+    // Before any reading there is nothing to apply.
+    await http().get(`${D}/${id}/extraction/profile-changes`).set('Authorization', auth).expect(404);
+
+    t.llm.respondWith(cleanTranscript);
+    await analyze(auth, id).expect(202);
+    await runQueued();
+
+    const changes = profileSuggestionsSchema.parse(
+      (await http().get(`${D}/${id}/extraction/profile-changes`).set('Authorization', auth).expect(200)).body,
+    );
+    expect(changes.target).toBe('education_record');
+    expect(changes.linkedId).toBe(record.id);
+    expect(changes.changes.map((c) => c.field)).toEqual([
+      'awardingBody',
+      'gradingScheme',
+      'gradeValue',
+      'gradeScale',
+      'completionYear',
+      'completionMonth',
+    ]);
+    // Institution matched already, so it is not offered; the reading's confidence travels with each value.
+    expect(changes.changes.find((c) => c.field === 'completionYear')).toMatchObject({
+      current: 2021,
+      proposed: 2022,
+      confidence: 'medium',
+      confirmedByStudent: false,
+    });
+
+    // Half a set is refused by the profile's own rules (a CGPA needs its scale), nothing written.
+    const half = await http()
+      .post(`${D}/${id}/extraction/apply`)
+      .set('Authorization', auth)
+      .send({ sourceKeys: ['grading_scheme'] })
+      .expect(400);
+    expect(half.body.error.code).toBe('VALIDATION_FAILED');
+    expect(half.body.error.details).toEqual(
+      expect.arrayContaining([expect.objectContaining({ path: ['gradeScale'] })]),
+    );
+    // A field with nothing to take over is refused too.
+    await http()
+      .post(`${D}/${id}/extraction/apply`)
+      .set('Authorization', auth)
+      .send({ sourceKeys: ['institution'] })
+      .expect(400);
+
+    const applied = applyExtractionResponseSchema.parse(
+      (
+        await http()
+          .post(`${D}/${id}/extraction/apply`)
+          .set('Authorization', auth)
+          .send({ sourceKeys: ['grading_scheme', 'grade_value', 'grade_scale', 'completion_date'] })
+          .expect(200)
+      ).body,
+    );
+    expect(applied.applied.sort()).toEqual(['completion_date', 'grade_scale', 'grade_value', 'grading_scheme']);
+    // Only the awarding body is still different.
+    expect(applied.suggestions.changes.map((c) => c.field)).toEqual(['awardingBody']);
+    // Taking a value over confirmed it.
+    expect(applied.extraction.fields.find((f) => f.key === 'completion_date')).toMatchObject({
+      confirmedByStudent: true,
+      confidence: 'high',
+    });
+
+    const profile = profileResponseSchema.parse(
+      (await http().get('/api/v1/profiles/me').set('Authorization', auth).expect(200)).body,
+    );
+    expect(profile.educationRecords[0]).toMatchObject({
+      institution: 'SAMPLE University of Lahore',
+      awardingBody: 'Punjab',
+      gradingScheme: 'cgpa',
+      gradeValue: 3.21,
+      gradeScale: 4,
+      completionYear: 2022,
+      completionMonth: 6,
+    });
+    const audit = await t.db
+      .select()
+      .from(auditLogs)
+      .where(and(eq(auditLogs.action, 'document.extraction_applied'), eq(auditLogs.entityId, id)));
+    expect(audit).toHaveLength(1);
+    expect(audit[0]?.metadata).toMatchObject({ target: 'education_record', linkedId: record.id });
+    // The audit row names the fields, never the values.
+    expect(JSON.stringify(audit[0]?.metadata)).not.toMatch(/3\.21|Lahore/);
+  });
+
+  it('refuses to apply a reading of a document that is not linked to the profile', async () => {
+    const { auth } = await signUpStudent(t.app);
+    const id = await uploaded(auth);
+    t.llm.respondWith(cleanTranscript);
+    await analyze(auth, id).expect(202);
+    await runQueued();
+    const changes = profileSuggestionsSchema.parse(
+      (await http().get(`${D}/${id}/extraction/profile-changes`).set('Authorization', auth).expect(200)).body,
+    );
+    expect(changes).toMatchObject({ target: null, linkedId: null, changes: [] });
+    const res = await http()
+      .post(`${D}/${id}/extraction/apply`)
+      .set('Authorization', auth)
+      .send({ sourceKeys: ['grade_value'] })
+      .expect(409);
+    expect(res.body.error.code).toBe('CONFLICT');
   });
 
   it('retries transient provider errors, and fails cleanly on the last attempt', async () => {

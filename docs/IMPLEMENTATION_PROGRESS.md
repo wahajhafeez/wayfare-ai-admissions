@@ -439,6 +439,24 @@ backend e2e 81 · frontend 42.
 - Tests: verification e2e extended (refused while the source is unverified, note required, log + audit rows, 409 when
   not flagged, 403 student, 404 unknown). Frontend typecheck/lint green.
 
+## 2026-12-26 — Reading → profile (`feat/extraction-to-profile`)
+
+- `@wayfare/shared` `extraction-apply.ts`: `proposeProfileChanges(fields, type, linked)` (pure) maps a reading onto the
+  linked education record or test score — institution, awarding body, grading scheme, grade and scale, division,
+  completion year/month; test, date, overall and section scores — offering only values that parse and differ, and
+  listing the rest as skipped with a reason; `mergeEducationChanges` / `mergeTestScoreChanges` build a full input that
+  the existing profile schemas validate (so a CGPA without its scale, or a percentage over 100, is refused as before).
+  Values are copied as printed — no conversion (ADR-008). A score on a booked test makes it "taken".
+- API: `GET /documents/:id/extraction/profile-changes` → `profileSuggestionsSchema`; `POST …/extraction/apply
+  { sourceKeys }` → applies through `ProfilesService.update*` (ownership checked there), marks the applied fields
+  `confirmedByStudent` (the tick is the confirmation), re-summarises `needsReview`, audits
+  `document.extraction_applied` (field names only, never values). 409 when the document is not linked; 400 with
+  `details[]` for keys with nothing to copy or a set the profile rejects.
+- Web: `ProfileChangesForm` on the document page — current → proposed per value with the reading's confidence; clearly
+  read or confirmed values start ticked, low/medium ones unticked; "Copy ticked values to my profile"; skipped values
+  in a disclosure. Review harness seeds a read transcript for student3 so the card is visible.
+- Tests: shared 5 (parsers, proposals, merged sets, booked→taken), backend e2e 2 (full flow with audit, unlinked 409).
+
 ## 2026-12-26 — Drag-and-drop upload (`feat/upload-dropzone`)
 
 - `features/documents/components/upload-form.tsx`: the file input sits inside a dropzone (dashed, highlights while a
