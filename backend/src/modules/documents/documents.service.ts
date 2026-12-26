@@ -30,6 +30,17 @@ import { DocumentsRepository } from './documents.repository.js';
 const UPLOAD_URL_TTL_SECONDS = 10 * 60;
 const DOWNLOAD_URL_TTL_SECONDS = 5 * 60;
 const STALE_PENDING_MS = 60 * 60 * 1000;
+/** The sweep stops after this long so `maintenance.cleanup` always ends before its 600 s expiry. */
+const SWEEP_BUDGET_MS = 5 * 60_000;
+/** …or when storage looks down (this many failures in a row), instead of grinding through 400 rows. */
+const SWEEP_MAX_CONSECUTIVE_FAILURES = 10;
+
+export interface SweepLimits {
+  budgetMs?: number;
+  maxConsecutiveFailures?: number;
+  /** Injected in tests. */
+  clock?: () => number;
+}
 /**
  * A claim older than this was left behind by a crashed request and may be taken over. Longer than
  * the storage client's worst case for copy + read (3 attempts x 30 s each). A slow request that is
@@ -351,10 +362,21 @@ export class DocumentsService {
   }
 
   /** Maintenance job: abandoned uploads of every student, in batches. Returns how many were removed. */
+  /**
+   * Maintenance sweep. Bounded in time and in consecutive failures so that a storage outage never
+   * makes the job outlive its queue expiry and overlap the next run: whatever is left waits for the
+   * next sweep, which starts from the oldest rows again.
+   */
   async discardAbandonedUploads(
     now = new Date(),
     batchSize = 200,
+    limits: SweepLimits = {},
   ): Promise<number> {
+    const budgetMs = limits.budgetMs ?? SWEEP_BUDGET_MS;
+    const maxConsecutiveFailures =
+      limits.maxConsecutiveFailures ?? SWEEP_MAX_CONSECUTIVE_FAILURES;
+    const clock = limits.clock ?? Date.now;
+    const startedAt = clock();
     const cutoff = new Date(now.getTime() - STALE_PENDING_MS);
     // Rejected uploads too: their file is deleted when they are rejected, but if storage failed at
     // that moment (or the still-valid upload link was used again) a file can be left behind, and
@@ -364,18 +386,40 @@ export class DocumentsService {
       ...(await this.repo.listStaleRejected(cutoff, batchSize)),
     ];
     let removed = 0;
-    for (const doc of stale) {
+    let failures = 0;
+    let failedInARow = 0;
+    let index = 0;
+    for (; index < stale.length; index += 1) {
+      if (clock() - startedAt >= budgetMs) break;
+      if (failedInARow >= maxConsecutiveFailures) break;
+      const doc = stale[index] as (typeof stale)[number];
       try {
         await this.deleteObjects(doc);
         await this.repo.update(doc.id, { deletedAt: now });
         removed += 1;
+        failedInARow = 0;
       } catch (error) {
+        failures += 1;
+        failedInARow += 1;
         this.logger.warn(
           { documentId: doc.id, error: String(error) },
           'Failed to discard abandoned upload',
         );
       }
     }
+    if (index < stale.length)
+      this.logger.warn(
+        {
+          removed,
+          failures,
+          left: stale.length - index,
+          reason:
+            failedInARow >= maxConsecutiveFailures
+              ? 'consecutive_failures'
+              : 'time_budget',
+        },
+        'Abandoned-upload sweep stopped early; the rest waits for the next run',
+      );
     return removed;
   }
 

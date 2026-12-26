@@ -8,7 +8,9 @@ import {
   Patch,
   Post,
   Req,
+  UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import {
   analyzeDocumentRequestSchema,
   createUploadRequestSchema,
@@ -24,6 +26,7 @@ import {
 import type { Request } from 'express';
 import { z } from 'zod';
 import { CurrentAuth, Roles } from '../../common/decorators/auth.decorators.js';
+import { UserThrottlerGuard } from '../../common/guards/user-throttler.guard.js';
 import { requestMeta } from '../../common/http/request-meta.js';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe.js';
 import type { AuthContext } from '../../common/types/auth-context.js';
@@ -31,6 +34,7 @@ import { DocumentAnalysisService } from './document-analysis.service.js';
 import { DocumentsService } from './documents.service.js';
 
 const idParam = new ZodValidationPipe(z.uuid());
+const COMPLETE_PER_MINUTE = 30;
 
 /** The signed-in student's own documents. File bytes go browser → bucket, never through the API. */
 @Roles('student')
@@ -52,8 +56,12 @@ export class DocumentsController {
     return this.documents.createUpload(auth.userId, body, requestMeta(req));
   }
 
+  // Each call downloads and sniffs the upload, so a student gets a bounded number per minute
+  // (per user, see UserThrottlerGuard); a 30-document limit never needs more than this.
   @Post(':id/complete')
   @HttpCode(200)
+  @UseGuards(UserThrottlerGuard)
+  @Throttle({ default: { limit: COMPLETE_PER_MINUTE, ttl: 60_000 } })
   complete(
     @CurrentAuth() auth: AuthContext,
     @Param('id', idParam) id: string,

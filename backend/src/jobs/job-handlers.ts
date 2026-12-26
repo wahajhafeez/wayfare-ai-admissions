@@ -32,9 +32,11 @@ export class JobHandlers {
       'document.analyze': (payload, context) =>
         analysis.runAnalysis(payload.documentId, context),
       'maintenance.cleanup': async () => {
+        // Cheap DB-only steps first; the storage sweep (bounded, see discardAbandonedUploads) last,
+        // so a storage outage can never starve them.
+        const stuck = await analysis.failStuckAnalyses();
         const sessions = await auth.purgeExpiredSessions();
         const uploads = await documents.discardAbandonedUploads();
-        const stuck = await analysis.failStuckAnalyses();
         this.logger.log(
           { sessions, uploads, stuck },
           'Maintenance cleanup done',

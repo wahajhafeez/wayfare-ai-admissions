@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
-import { ThrottlerModule } from '@nestjs/throttler';
-import { ENV, type Env } from '../../config/env.js';
+import { RateLimitModule } from '../../common/rate-limit/rate-limit.module.js';
 import { AuditModule } from '../audit/audit.module.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
@@ -14,13 +13,8 @@ import { UsersRepository } from './users.repository.js';
 @Module({
   imports: [
     AuditModule,
-    // Only applied where @UseGuards(ThrottlerGuard) is used (sign-in, sign-up).
-    ThrottlerModule.forRootAsync({
-      inject: [ENV],
-      useFactory: (env: Env) => [
-        { ttl: 60_000, limit: env.AUTH_RATE_LIMIT_PER_MINUTE },
-      ],
-    }),
+    // Only applied where a route opts in with @UseGuards (sign-in, sign-up, document complete).
+    RateLimitModule,
   ],
   controllers: [AuthController],
   providers: [

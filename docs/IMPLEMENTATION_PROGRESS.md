@@ -396,3 +396,13 @@ backend e2e 81 · frontend 42.
   renders once and only the admin menu waits for the session. Noted for deploy: allow the theme-init script by hash.
 - Checked: typecheck, lint, 42 frontend tests; every screen screenshotted on the review harness in light
   and dark at 1280 px and 390 px (production build, Playwright). Not yet looked at on the Windows machine.
+
+## 2026-12-26 — Review lows closed (`fix/review-lows`)
+
+- `discardAbandonedUploads` is bounded: 5-minute budget and 10 consecutive failures, then it logs what is left
+  for the next run; `maintenance.cleanup` runs `failStuckAnalyses` and the session purge before the storage sweep.
+- `POST /documents/:id/complete`: 30 per minute per user through `UserThrottlerGuard` (session user, falls back to
+  the address when unauthenticated). The throttler configuration moved from `AuthModule` into the global
+  `common/rate-limit/rate-limit.module.ts`, so any route can opt in.
+- The visual-review harness is excluded from `test:e2e` unless `HARNESS=1`.
+- Tests: backend unit 77 · e2e 83 (+2: per-user throttle, bounded sweep).

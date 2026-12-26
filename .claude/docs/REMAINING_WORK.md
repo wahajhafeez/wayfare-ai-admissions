@@ -88,12 +88,16 @@ Follow-ups from the security review of 2026-12-15 (all Low; branch `fix/upload-c
   mismatch now goes through the claim like every other outcome (branch `fix/rejected-upload-cleanup`, 2026-12-18).
 - [x] (review of 2026-12-18) The maintenance job sweeps rejected uploads older than an hour; `deleteObjects` always
   tries both keys; the rejection is audited before the delete (branch `fix/rejected-upload-sweep`, 2026-12-18).
-- [ ] (review of 2026-12-18) The sweep is sequential, up to 400 rows per run, with no time budget: during a
-  storage outage `maintenance.cleanup` can outlive its 600 s expiry and overlap the next run. Stop the loop at
-  about 5 minutes or after N failures in a row, and run `failStuckAnalyses` before the sweep.
-- [ ] (review of 2026-12-18) `POST /documents/:id/complete` has no throttle (goes with the global throttle item).
+- [x] (review of 2026-12-18) The sweep is sequential, up to 400 rows per run, with no time budget: during a
+  storage outage `maintenance.cleanup` can outlive its 600 s expiry and overlap the next run. (fixed 2026-12-26,
+  branch `fix/review-lows`) The sweep stops after 5 minutes or 10 failures in a row and logs what is left;
+  `failStuckAnalyses` and the session purge run before it. e2e test in `documents.e2e-spec.ts`.
+- [x] (review of 2026-12-18) `POST /documents/:id/complete` has no throttle. (fixed 2026-12-26, branch
+  `fix/review-lows`) 30 per minute **per user** (`UserThrottlerGuard`, keyed by session user, not address — behind
+  the BFF every request shares one address); throttler config now lives in the global `RateLimitModule`.
 - [ ] A `claim_token` column would be cleaner than fencing on `updatedAt`.
-- [ ] The review harness matches the `*.e2e-spec.ts` glob: a CI run with `HARNESS=1` would hang. Rename it.
+- [x] The review harness matches the `*.e2e-spec.ts` glob: a CI run with `HARNESS=1` would hang. (fixed 2026-12-26)
+  `vitest.config.e2e.ts` excludes it unless `HARNESS=1`; the run command in the file is unchanged.
 - [ ] Two worker replicas could race when a queue's policy changes; a request refused by the `exclusive` policy
   waits for the 45-minute sweep. Bucket lifecycle rule for upload keys without `.verified` (D10).
 
@@ -153,7 +157,7 @@ Dependencies and tooling:
 - [ ] Copy student-confirmed extraction values into the profile.
 - [ ] "Re-verified → back to active" action for programs in `needs_reverification`.
 - [ ] Per-section hashing for noisy source pages.
-- [ ] Dashboard summary (matches, roadmap progress, at-risk tasks).
+- [x] Dashboard summary (matches, roadmap progress, at-risk tasks) — built 2026-12-17 (`feat/student-journey-ux`); this line was stale.
 - [ ] Narrow agent that **drafts** requirement rules from text for admin approval (never decides verdicts).
 - [ ] Match history snapshots (only if analytics need it).
 
