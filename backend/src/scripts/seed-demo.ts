@@ -6,7 +6,8 @@
  *
  *   ADMIN_EMAIL=… ADMIN_PASSWORD='…' pnpm run demo:seed
  *
- * Needs: the API running (API_URL, default http://localhost:4000/api/v1), MinIO reachable at the
+ * Needs: the API running (API_URL, default http://localhost:4000/api/v1; API_GATEWAY_SECRET when the
+ * deployment sets one), MinIO reachable at the
  * presigned URL the API hands out, an existing platform_admin (pnpm run admin:create), and ideally
  * the worker running so the sample documents get their fake "AI reading".
  *
@@ -33,8 +34,13 @@ import { loadEnvFile } from '../config/env.js';
 loadEnvFile();
 
 const API = (process.env.API_URL ?? 'http://localhost:4000/api/v1').replace(/\/$/, '');
-/** One well-known password for every demo account — TEST data on a local machine only. */
-export const DEMO_PASSWORD = 'Wayfare-demo-2026';
+/**
+ * One password for every demo account. The default is fine on a local machine; a hosted API needs
+ * DEMO_PASSWORD from env (and the repo is public, so the default is public too — whoever knows it
+ * could sign in as the demo students and read whatever a visitor uploaded there).
+ */
+const LOCAL_DEMO_PASSWORD = 'Wayfare-demo-2026';
+export const DEMO_PASSWORD = process.env.DEMO_PASSWORD ?? LOCAL_DEMO_PASSWORD;
 const NEXT_YEAR = new Date().getUTCFullYear() + 1;
 
 // ─── guard rails ────────────────────────────────────────────────────────────────
@@ -44,8 +50,17 @@ if (process.env.NODE_ENV === 'production') {
   process.exit(1);
 }
 const host = new URL(API).hostname;
-if (!['localhost', '127.0.0.1', '::1'].includes(host) && process.env.DEMO_SEED_ALLOW_REMOTE !== '1') {
+const remote = !['localhost', '127.0.0.1', '::1'].includes(host);
+if (remote && process.env.DEMO_SEED_ALLOW_REMOTE !== '1') {
   console.error(`demo:seed only targets a local API (got ${host}). Set DEMO_SEED_ALLOW_REMOTE=1 if you really mean it.`);
+  process.exit(1);
+}
+if (remote && (DEMO_PASSWORD === LOCAL_DEMO_PASSWORD || DEMO_PASSWORD.length < 12)) {
+  console.error('A hosted API needs its own DEMO_PASSWORD (12+ characters, not the local default) — the default is in the public repo.');
+  process.exit(1);
+}
+if (remote && !API.startsWith('https://')) {
+  console.error('A hosted API must be reached over https (the gateway secret travels in a header).');
   process.exit(1);
 }
 const adminEmail = process.env.ADMIN_EMAIL;
@@ -74,6 +89,8 @@ async function call<T = unknown>(
 ): Promise<T> {
   const headers: Record<string, string> = { ...opts.headers };
   if (opts.auth) headers.Authorization = opts.auth;
+  // A deployed API behind API_GATEWAY_SECRET answers 404 without this header.
+  if (process.env.API_GATEWAY_SECRET) headers['x-wayfare-gateway'] = process.env.API_GATEWAY_SECRET;
   const init: RequestInit = { method, headers };
   if (opts.body !== undefined && method !== 'GET') {
     headers['Content-Type'] = 'application/json';
@@ -435,7 +452,11 @@ async function main() {
   const programs = await seedCatalog(adminAuth);
   const lines: string[] = [];
   for (const p of PEOPLE) lines.push(await seedPerson(p, programs));
-  console.log('\nDemo accounts (password for all: ' + DEMO_PASSWORD + ')');
+  console.log(
+    remote
+      ? '\nDemo accounts (password: the DEMO_PASSWORD you set)'
+      : '\nDemo accounts (password for all: ' + DEMO_PASSWORD + ')',
+  );
   for (const l of lines) console.log('  ' + l);
   console.log('\nEverything above is TEST data: fictional people, generated sample PDFs, example-university.test sources.');
 }

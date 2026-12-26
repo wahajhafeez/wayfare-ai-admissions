@@ -16,6 +16,7 @@ import { AuditService } from '../audit/audit.service.js';
 import { toSource, toSourceRef, toSourceValues } from './sources.mapper.js';
 import { SourcesRepository, type Tx } from './sources.repository.js';
 import { VerificationLogsService } from './verification-logs.service.js';
+import { safeError } from '../../common/http/safe-error.js';
 
 export interface Actor {
   userId: string;
@@ -61,7 +62,7 @@ export class SourcesService {
       );
     } catch (error) {
       this.logger.warn(
-        { sourceId, error: String(error) },
+        { sourceId, error: safeError(error) },
         'Could not queue the baseline check; the next scan will',
       );
     }

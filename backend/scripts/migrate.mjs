@@ -14,13 +14,18 @@ const fail = (msg) => {
   process.exit(1);
 };
 
-if (!existsSync(envFile)) fail('backend/.env is missing. From the repo root run:  cp backend/.env.example backend/.env');
-process.loadEnvFile(envFile);
+// Locally the URL comes from backend/.env; on a host it is already in the environment.
+if (existsSync(envFile)) process.loadEnvFile(envFile);
 const url = process.env.DATABASE_URL;
-if (!url) fail('DATABASE_URL is not set in backend/.env');
+if (!url) fail('DATABASE_URL is not set (backend/.env locally — cp backend/.env.example backend/.env — or the host environment)');
 
 const safeUrl = url.replace(/\/\/([^:/@]+):[^@]*@/, '//$1:***@');
-const pool = new pg.Pool({ connectionString: url, connectionTimeoutMillis: 5000, max: 1 });
+const pool = new pg.Pool({
+  connectionString: url,
+  connectionTimeoutMillis: 5000,
+  max: 1,
+  ...(process.env.DATABASE_SSL === 'require' ? { ssl: { rejectUnauthorized: false } } : {}),
+});
 
 try {
   await pool.query('select 1');
@@ -42,12 +47,23 @@ try {
   fail(`Can't connect to Postgres at ${safeUrl}\n  ${error?.message ?? error}\n  → ${reasons[code] ?? 'See the message above.'}`);
 }
 
+// One runner at a time: a deploy overlap (old instance still up, new one starting) or a manual run next
+// to the start command must not apply the same files twice. Drizzle's migrator takes no lock of its
+// own. Session-level advisory lock on one dedicated client (works through a session pooler).
+const MIGRATION_LOCK = 7_240_119_001;
+const client = await pool.connect();
 try {
-  await migrate(drizzle(pool), { migrationsFolder: resolve(backendDir, 'src/database/migrations') });
-  const { rows } = await pool.query('select count(*)::int as n from drizzle.__drizzle_migrations');
+  await client.query('select pg_advisory_lock($1)', [MIGRATION_LOCK]);
+  try {
+    await migrate(drizzle(client), { migrationsFolder: resolve(backendDir, 'src/database/migrations') });
+  } finally {
+    await client.query('select pg_advisory_unlock($1)', [MIGRATION_LOCK]).catch(() => {});
+  }
+  const { rows } = await client.query('select count(*)::int as n from drizzle.__drizzle_migrations');
   console.log(`✓ Database is up to date (${rows[0].n} migrations applied) — ${safeUrl}`);
 } catch (error) {
   fail(`Migration failed: ${error?.message ?? error}${error?.cause ? `\n  cause: ${error.cause.message ?? error.cause}` : ''}`);
 } finally {
+  client.release();
   await pool.end().catch(() => {});
 }

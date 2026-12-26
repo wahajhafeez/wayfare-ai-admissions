@@ -18,6 +18,8 @@ export class FakeLlmClient implements LlmClient {
   }[] = [];
   /** Raw outputs to return next; an Error instance is thrown instead. */
   private readonly queued: unknown[] = [];
+  /** Test hook: runs while the "model" is busy, before it answers (e.g. delete the document meanwhile). */
+  beforeAnswer?: () => Promise<void>;
 
   constructor(private readonly responder?: FakeResponder) {}
 
@@ -39,6 +41,11 @@ export class FakeLlmClient implements LlmClient {
           : [],
       ),
     });
+    if (this.beforeAnswer) {
+      const hook = this.beforeAnswer;
+      this.beforeAnswer = undefined;
+      await hook();
+    }
     const next =
       this.queued.length > 0 ? this.queued.shift() : this.responder?.(request);
     if (next instanceof Error) throw next;

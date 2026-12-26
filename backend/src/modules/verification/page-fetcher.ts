@@ -5,6 +5,7 @@ import { request } from 'node:https';
 import { BlockList, isIP, type LookupFunction } from 'node:net';
 import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib';
 import { Injectable, Logger } from '@nestjs/common';
+import { safeError } from '../../common/http/safe-error.js';
 
 export const PAGE_FETCHER = Symbol('PAGE_FETCHER');
 
@@ -254,7 +255,7 @@ export class HttpPageFetcher implements PageFetcher {
       };
     } catch (error) {
       this.logger.warn(
-        { host: target.host, error: String(error) },
+        { host: target.host, error: safeError(error) },
         'Source fetch failed',
       );
       return { ok: false, reason: 'network', transient: true };

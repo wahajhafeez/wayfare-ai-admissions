@@ -37,6 +37,8 @@ export async function apiRequest(
 ): Promise<unknown> {
   const requestHeaders = new Headers({ accept: 'application/json' });
   if (body !== undefined) requestHeaders.set('content-type', 'application/json');
+  const { API_URL, API_GATEWAY_SECRET } = serverEnv();
+  if (API_GATEWAY_SECRET) requestHeaders.set('x-wayfare-gateway', API_GATEWAY_SECRET);
   for (const [name, value] of Object.entries(extra ?? {})) requestHeaders.set(name, value);
 
   if (authenticated) {
@@ -44,15 +46,21 @@ export async function apiRequest(
     if (token) requestHeaders.set('authorization', `Bearer ${token}`);
   }
 
-  // Only trustworthy when the platform in front of Next.js sets X-Forwarded-For (e.g. Vercel).
+  // The student's address, as the platform in front of Next.js saw it (Vercel sets x-forwarded-for;
+  // only trustworthy there). The API believes it only once the gateway secret matched.
   const clientIp = (await headers()).get('x-forwarded-for')?.split(',')[0]?.trim();
-  if (clientIp) requestHeaders.set('x-forwarded-for', clientIp);
+  if (clientIp) {
+    requestHeaders.set('x-forwarded-for', clientIp);
+    requestHeaders.set('x-wayfare-client-ip', clientIp);
+  }
 
-  const response = await fetch(`${serverEnv().API_URL}${path}`, {
+  const response = await fetch(`${API_URL}${path}`, {
     method,
     headers: requestHeaders,
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: 'no-store',
+    // Never follow a redirect: fetch keeps custom headers (the gateway secret) across origins.
+    redirect: 'error',
     // A hung API must not hang the page render or a server action (security rule 4.13).
     signal: AbortSignal.timeout(API_TIMEOUT_MS),
   });

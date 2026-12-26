@@ -439,6 +439,45 @@ backend e2e 81 · frontend 42.
 - Tests: verification e2e extended (refused while the source is unverified, note required, log + audit rows, 409 when
   not flagged, 403 student, 404 unknown). Frontend typecheck/lint green.
 
+## 2026-12-27 — Free-tier demo deployment config (`chore/deploy-free-tier`)
+
+- `DEMO_MODE=true`: a deployment that is openly a demo — the three production gates (test checkout, no
+  malware scanner, fake LLM) become start-up warnings instead of refusals; `assertNotProduction` honours it;
+  the web app shows a banner (`NEXT_PUBLIC_DEMO_BANNER=1`, `DemoBanner`). Anything but the literal `true`
+  keeps the gates.
+- `WORKER_IN_PROCESS=true`: `QueueModule` gives the API process the worker role and `main.ts` calls the new
+  `startWorker()` (shared with `worker.ts`) after listen — one free-tier service runs API + jobs.
+- `API_GATEWAY_SECRET` (≥32 chars): `gatewayGuard` answers 404 to any request without
+  `x-wayfare-gateway: <secret>` except `/health*`; the Next.js BFF sends it (`lib/env`, `lib/api/client`), as
+  does `demo:seed`. Constant-time compare.
+- `DATABASE_SSL=require`, `DATABASE_POOL_MAX`, `QUEUE_POOL_MAX` for hosted poolers; `migrate.mjs` no longer
+  requires `backend/.env` (host env is enough).
+- `render.yaml` (Render blueprint: free web service, migrations in the start command, generated gateway
+  secret, secrets `sync: false`), `docs/DEPLOYMENT.md` (Vercel + Render + Supabase/Neon + R2, one-time setup,
+  pool sizing, what is still open).
+- Verified by booting the exact Render configuration against a fresh Postgres 16 + pgvector in the review
+  container: migrations, in-process worker schedules, health open, 404 without the header, `admin:create`
+  and `demo:seed` through the gateway.
+- Pre-deployment security round (two read-only agents: this branch, and the whole of `stage`), fix-first items
+  applied on this branch: `API_GATEWAY_SECRET` **required** in production; student IP from the BFF's
+  `x-wayfare-client-ip` only after the secret matched (`TRUST_PROXY_HOPS=0`, no spoofable hop counting);
+  guard after the security headers, exemption exactly `/api/v1/health`; `migrate.mjs` advisory lock;
+  `autoDeployTrigger: checksPass`; `demo:seed` needs its own `DEMO_PASSWORD` and https for a hosted API (the
+  default is in the public repo); **`admin:create` no longer promotes an existing account silently**
+  (`ADMIN_PROMOTE=1` resets the password and ends every session — sign-up is public and unverified); error
+  logs go through `safeError()` (Drizzle's query errors carry the statement's parameters — emails, hashes,
+  extracted fields — in `message`); **deleting a document deletes its readings** and the worker's final write
+  is conditional on `processing AND deleted_at IS NULL` (a delete mid-run discards the reading); consent copy
+  names Google Gemini and "sample documents only"; BFF requires https for a non-local API and
+  `redirect: 'error'`; `DATABASE_URL` may not carry `sslmode=` when `DATABASE_SSL=require`; docker-compose
+  ports bound to 127.0.0.1; pool sizes 3 + 2 with deploy overlap documented; Supabase Data API off.
+  Tests: env spec (+3), `app.e2e-spec` gateway (+3: look-alike paths, headers on the 404, client IP taken
+  only with the secret), analysis e2e (+1: mid-run delete race, readings removed with the document).
+- QA round on the production build (Playwright, real Postgres, gateway on): new student sign-up → every
+  student page; seeded student (ayesha) → dashboard, profile, documents, matches + detail, roadmap, tasks,
+  assessment; lockout message after 11 wrong passwords (15 minutes); admin → all seven admin pages + program
+  detail; phone 390 px (bilal); light and dark. Every page 200, no console errors, no 5xx.
+
 ## 2026-12-26 — Batched program loading (`perf/matches-batch-load`)
 
 - `CatalogService.getPrograms(ids)` hydrates any number of programs with six queries (programs+university+country+

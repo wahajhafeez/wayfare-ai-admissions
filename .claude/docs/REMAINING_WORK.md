@@ -166,7 +166,7 @@ Dependencies and tooling:
   in `next.config.ts`.
 - [ ] **D4 payment provider** for PKR: implement `PaymentProvider`, hosted checkout, signed webhook `POST /billing/webhook/:provider` → existing `markPaid`; failed/cancelled UI; refunds.
 - [ ] Validate the assessment price (placeholder Rs 5,000 via `ASSESSMENT_PRICE_MINOR`).
-- [ ] **D5 hosting** (web, API, worker) + managed Postgres with pgvector.
+- [ ] **D5 hosting (demo stack chosen 2026-12-27: Vercel + Render + Supabase/Neon + R2, `docs/DEPLOYMENT.md`; a real launch still needs D4/D9/D10 and `DEMO_MODE` off)** (web, API, worker) + managed Postgres with pgvector.
 - [ ] **D10 storage** provider/region, SSE-KMS, least-privilege IAM.
 - [ ] **D9 malware scanner** (production refuses `MALWARE_SCANNER=none`).
 - [ ] **D6 email**: verification + password reset; later task reminders.

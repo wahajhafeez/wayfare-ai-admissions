@@ -26,12 +26,59 @@ describe('parseEnv', () => {
     expect(run).toThrow(/PAYMENT_PROVIDER/);
     expect(run).toThrow(/MALWARE_SCANNER/);
     expect(run).toThrow(/LLM_PROVIDER/);
-    expect(() => assertNotProduction({ NODE_ENV: 'production' }, 'X')).toThrow(
-      /can't run in production/,
+    expect(() =>
+      assertNotProduction({ NODE_ENV: 'production', DEMO_MODE: false }, 'X'),
+    ).toThrow(/can't run in production/);
+    expect(() =>
+      assertNotProduction({ NODE_ENV: 'development', DEMO_MODE: false }, 'X'),
+    ).not.toThrow();
+  });
+
+  it('production needs the gateway secret and refuses an sslmode override in the URL', () => {
+    expect(() => parseEnv({ ...required, NODE_ENV: 'production', DEMO_MODE: 'true' })).toThrow(
+      /API_GATEWAY_SECRET/,
     );
     expect(() =>
-      assertNotProduction({ NODE_ENV: 'development' }, 'X'),
+      parseEnv({
+        ...base,
+        DATABASE_SSL: 'require',
+        DATABASE_URL: 'postgres://x@h/x?sslmode=disable',
+      }),
+    ).toThrow(/sslmode/);
+    expect(() =>
+      parseEnv({ ...base, DATABASE_SSL: 'disable', DATABASE_URL: 'postgres://x@h/x?sslmode=disable' }),
     ).not.toThrow();
+  });
+
+  it('DEMO_MODE=true lets a production deployment run the development-only providers, loudly', () => {
+    const production = { ...required, NODE_ENV: 'production', API_GATEWAY_SECRET: 'x'.repeat(40) };
+    const env = parseEnv({ ...production, DEMO_MODE: 'true' });
+    expect(env.DEMO_MODE).toBe(true);
+    expect(devOnlyProviders(env)[0]).toMatch(/DEMO_MODE/);
+    expect(devOnlyProviders(env)).toHaveLength(4);
+    expect(() => assertNotProduction(env, 'X')).not.toThrow();
+    // Anything but the literal "true" keeps the gates.
+    expect(() => parseEnv({ ...production, DEMO_MODE: '1' })).toThrow(/DEMO_MODE/);
+    expect(() => parseEnv({ ...production, DEMO_MODE: 'false' })).toThrow(/PAYMENT_PROVIDER/);
+  });
+
+  it('deployment knobs: in-process worker, gateway secret length, pool sizes, ssl', () => {
+    const env = parseEnv({
+      ...base,
+      WORKER_IN_PROCESS: 'true',
+      API_GATEWAY_SECRET: 'x'.repeat(32),
+      DATABASE_SSL: 'require',
+      DATABASE_POOL_MAX: '4',
+      QUEUE_POOL_MAX: '3',
+    });
+    expect(env).toMatchObject({
+      WORKER_IN_PROCESS: true,
+      DATABASE_SSL: 'require',
+      DATABASE_POOL_MAX: 4,
+      QUEUE_POOL_MAX: 3,
+    });
+    expect(parseEnv(base).WORKER_IN_PROCESS).toBe(false);
+    expect(() => parseEnv({ ...base, API_GATEWAY_SECRET: 'short' })).toThrow(/API_GATEWAY_SECRET/);
   });
 
   it('accepts NODE_ENV=test only under the test runner', () => {

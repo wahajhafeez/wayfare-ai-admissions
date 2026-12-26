@@ -15,9 +15,33 @@ const envSchema = z
         'is required: development on your machine (backend/.env), production when deployed',
     }),
     PORT: z.coerce.number().int().positive().default(4000),
+    /**
+     * A deployment that is openly a demo (D4/D9 not decided): the three development-only
+     * providers are allowed under NODE_ENV=production, the start-up log says so on every boot, and
+     * the web app shows a banner. Never for real students' documents or money.
+     */
+    DEMO_MODE: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
+    /** Run the pg-boss worker inside the API process (one free-tier service instead of two). */
+    WORKER_IN_PROCESS: z
+      .enum(['true', 'false'])
+      .default('false')
+      .transform((v) => v === 'true'),
+    /**
+     * When set, every request except /health* must carry `x-wayfare-gateway: <secret>`; the Next.js
+     * server is the only caller that has it, so the public API address serves nothing to anyone else.
+     */
+    API_GATEWAY_SECRET: z.string().min(32).optional(),
     DATABASE_URL: z
       .string()
       .startsWith('postgres', { message: 'must be a postgres:// URL' }),
+    /** `require` encrypts without verifying the server certificate (hosted Postgres with a private CA). */
+    DATABASE_SSL: z.enum(['disable', 'require']).default('disable'),
+    /** Connections per pool: the app pool and, separately, pg-boss. Hosted poolers cap these low. */
+    DATABASE_POOL_MAX: z.coerce.number().int().min(1).max(50).default(10),
+    QUEUE_POOL_MAX: z.coerce.number().int().min(1).max(50).default(5),
     SESSION_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(30),
     /** Per-IP limit for sign-in and sign-up. Behind the Next.js BFF this relies on TRUST_PROXY_HOPS. */
     AUTH_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().positive().default(20),
@@ -83,7 +107,25 @@ const envSchema = z
           'is required when LLM_PROVIDER=gemini (create one at https://aistudio.google.com)',
       });
     }
-    if (env.NODE_ENV === 'production' && env.MALWARE_SCANNER === 'none') {
+    // Without the secret the public API address serves everyone and the client IP is whatever the
+    // caller says (X-Forwarded-For is appended to, not replaced, by most platforms).
+    if (env.NODE_ENV === 'production' && !env.API_GATEWAY_SECRET) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['API_GATEWAY_SECRET'],
+        message: 'is required in production: the API must only answer the web server',
+      });
+    }
+    // The URL's own sslmode would silently override DATABASE_SSL (`disable` → plaintext).
+    if (env.DATABASE_SSL === 'require' && /[?&]sslmode=/i.test(env.DATABASE_URL)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['DATABASE_URL'],
+        message: 'must not carry sslmode= when DATABASE_SSL=require decides the TLS mode',
+      });
+    }
+    const realDeployment = env.NODE_ENV === 'production' && !env.DEMO_MODE;
+    if (realDeployment && env.MALWARE_SCANNER === 'none') {
       ctx.addIssue({
         code: 'custom',
         path: ['MALWARE_SCANNER'],
@@ -91,7 +133,7 @@ const envSchema = z
           'must be a real scanner in production — uploaded documents are analysed (D9)',
       });
     }
-    if (env.NODE_ENV === 'production' && env.PAYMENT_PROVIDER === 'dev') {
+    if (realDeployment && env.PAYMENT_PROVIDER === 'dev') {
       ctx.addIssue({
         code: 'custom',
         path: ['PAYMENT_PROVIDER'],
@@ -99,7 +141,7 @@ const envSchema = z
           'dev is a test checkout — choose the real provider in production (D4)',
       });
     }
-    if (env.NODE_ENV === 'production' && env.LLM_PROVIDER === 'fake') {
+    if (realDeployment && env.LLM_PROVIDER === 'fake') {
       ctx.addIssue({
         code: 'custom',
         path: ['LLM_PROVIDER'],
@@ -114,8 +156,11 @@ export type Env = z.infer<typeof envSchema>;
  * Second gate, next to env validation: a development-only adapter refuses to be built in
  * production even if validation is bypassed or a new code path forgets it.
  */
-export function assertNotProduction(env: Pick<Env, 'NODE_ENV'>, what: string) {
-  if (env.NODE_ENV === 'production')
+export function assertNotProduction(
+  env: Pick<Env, 'NODE_ENV' | 'DEMO_MODE'>,
+  what: string,
+) {
+  if (env.NODE_ENV === 'production' && !env.DEMO_MODE)
     throw new Error(
       `${what} is for development only and can't run in production`,
     );
@@ -134,6 +179,7 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
 /** Development-only adapters that are switched on, for a loud line in the start-up log. */
 export function devOnlyProviders(env: Env): string[] {
   return [
+    env.DEMO_MODE ? 'DEMO_MODE (production gates relaxed; sample data only)' : null,
     env.PAYMENT_PROVIDER === 'dev'
       ? 'test payment provider (no money moves)'
       : null,

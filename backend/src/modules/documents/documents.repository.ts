@@ -9,7 +9,7 @@ import {
   type DocumentRow,
 } from '../../database/schema/index.js';
 
-type Tx = Pick<Database, 'insert' | 'update'>;
+type Tx = Pick<Database, 'insert' | 'update' | 'delete'>;
 
 const HIDDEN: DocumentStatus[] = ['pending_upload', 'rejected'];
 
@@ -258,6 +258,39 @@ export class DocumentsRepository {
       .where(eq(documents.id, id))
       .returning();
     if (!row) throw new Error(`Document ${id} vanished during update`);
+    return row;
+  }
+
+  /** Every reading of a document — removed with the document (the fields are the student's PII). */
+  async deleteExtractionsFor(documentId: string, tx: Tx = this.db): Promise<number> {
+    const rows = await tx
+      .delete(documentExtractions)
+      .where(eq(documentExtractions.documentId, documentId))
+      .returning({ id: documentExtractions.id });
+    return rows.length;
+  }
+
+  /**
+   * The worker's final write: only while the row is still `processing` and not deleted, so a
+   * delete that landed mid-run wins and no reading is attached to a deleted document. Returns the
+   * row, or undefined when the update did not apply.
+   */
+  async finishAnalysis(
+    id: string,
+    status: 'extracted' | 'needs_review' | 'failed',
+    tx: Tx = this.db,
+  ): Promise<DocumentRow | undefined> {
+    const [row] = await tx
+      .update(documents)
+      .set({ status })
+      .where(
+        and(
+          eq(documents.id, id),
+          eq(documents.status, 'processing'),
+          isNull(documents.deletedAt),
+        ),
+      )
+      .returning();
     return row;
   }
 

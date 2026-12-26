@@ -4,6 +4,7 @@ import { HttpExceptionFilter } from './common/filters/http-exception.filter.js';
 import { EnvModule } from './config/env.module.js';
 import { DatabaseModule } from './database/database.module.js';
 import { HealthModule } from './health/health.module.js';
+import { JobHandlers } from './jobs/job-handlers.js';
 import { QueueModule } from './jobs/queue.module.js';
 import { AuditModule } from './modules/audit/audit.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
@@ -22,7 +23,7 @@ import { StorageModule } from './storage/storage.module.js';
     EnvModule,
     DatabaseModule,
     StorageModule,
-    // The API only enqueues; worker.ts runs the jobs.
+    // The API only enqueues; worker.ts runs the jobs — unless WORKER_IN_PROCESS (see QueueModule).
     QueueModule.forRoot('api'),
     AuditModule,
     AuthModule,
@@ -35,6 +36,10 @@ import { StorageModule } from './storage/storage.module.js';
     RoadmapModule,
     HealthModule,
   ],
-  providers: [{ provide: APP_FILTER, useClass: HttpExceptionFilter }],
+  providers: [
+    { provide: APP_FILTER, useClass: HttpExceptionFilter },
+    // Only used when WORKER_IN_PROCESS=true (main.ts → startWorker); cheap to construct otherwise.
+    JobHandlers,
+  ],
 })
 export class AppModule {}
