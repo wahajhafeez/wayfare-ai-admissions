@@ -134,12 +134,18 @@ Reliability:
 Dependencies and tooling:
 - [x] **cross-spawn 7.0.6** (dev only, through eslint) had one Critical and two High advisories on Windows.
   Forced to 7.1.2 with `overrides` in `pnpm-workspace.yaml` (2026-12-13). `pnpm audit`: no Critical or High left.
+- [x] **vite 8.3.5** (dev only, through vitest): Critical, network-exposed dev server RCE (vulnerable <8.3.7). Bumped the
+  root pin to 8.3.7 on 2026-12-26 (`chore/ci-workflow`); CI's `pnpm audit --audit-level high` would have failed on it.
 - [ ] `pnpm audit` still lists 3 Moderate advisories: minimatch 10.2.6 (through `@nestjs/cli` and
   `eslint-config-next`, fixed in 11.0.8) and esbuild 0.18.20 (through `drizzle-kit`). Security rule 5.4 allows
   90 days (until 2027-03-13). Both are dev tools only.
 - [x] Docker images in `docker-compose.yml` pinned by digest (2026-12-14). Update steps are in the file.
-- [ ] Before the repo goes to GitHub: CI workflow (secret scan, code scan, dependency audit, tests) and a
-  pull-request template with the security checklist.
+- [x] Before the repo goes to GitHub: CI workflow (secret scan, code scan, dependency audit, tests) and a
+  pull-request template with the security checklist. (done 2026-12-26, branch `chore/ci-workflow`)
+  `.github/workflows/ci.yml`: gitleaks over the full history, `pnpm audit --audit-level high`, typecheck + lint +
+  unit + e2e (PGlite, no services), CodeQL `security-and-quality`; every action pinned to a commit SHA. First run
+  happens on the first push — watch it; CodeQL needs code scanning enabled on the repo (free for public, GHAS for
+  private repos: if it is refused, delete that job or make the repo public).
 
 ## P1 — to take money and go live
 - [ ] **`script-src` CSP** (with D5): the theme-init inline script in `frontend/src/app/layout.tsx` is a static
