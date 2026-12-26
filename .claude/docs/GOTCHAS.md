@@ -79,3 +79,7 @@ Each of these cost real time once. Check here before debugging from scratch.
 - TOEFL iBT changed to a 1–6 band scale in Jan 2026; the profile still stores 0–120. Matcher says
   "uncertain" when scales differ. Fix is in Phase 2.
 - Test checkout page exists only with `PAYMENT_PROVIDER=dev`; production refuses that provider.
+
+| Symptom | Cause / fix |
+|---|---|
+| `ERR_PNPM_UNSUPPORTED_ENGINE` for `@nestjs/schematics@12.0.12` / `@angular-devkit/schematics-cli@22.2.3` (wants `^22.22.3`) | Node 22.21 or older. `nvm install 22.23.5 && nvm use 22.23.5` (the `.nvmrc` version), then `pnpm install --frozen-lockfile`. The warning also fires before every `pnpm run …` because `verifyDepsBeforeRun` re-checks; the command itself still runs. |
