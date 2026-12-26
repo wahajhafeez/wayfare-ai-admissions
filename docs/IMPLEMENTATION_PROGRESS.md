@@ -438,3 +438,16 @@ backend e2e 81 · frontend 42.
   program is flagged (students meanwhile see every verdict as "uncertain", unchanged).
 - Tests: verification e2e extended (refused while the source is unverified, note required, log + audit rows, 409 when
   not flagged, 403 student, 404 unknown). Frontend typecheck/lint green.
+
+## 2026-12-26 — Demo seed and ngrok diagnostics (`chore/demo-seed`)
+
+- `pnpm run demo:seed` (`backend/src/scripts/seed-demo.ts`): through the public API only — three TEST programs (two NL,
+  one DE, each with a CGPA rule, an IELTS 6.5 minimum with writing 6, a deadline; one TEST HEC step + rule) and five
+  fictional students: Ayesha (complete, IELTS 7, shortlist + paid test assessment + roadmap), Bilal (complete, CGPA 2.9,
+  IELTS 6 → "not met yet" on writing), Hira (complete, IELTS booked), Usman (plans + one qualification, no documents),
+  Sana (account only). Sample PDFs are generated (one line of SAMPLE text), uploaded through the presigned PUT and
+  completed; the fake AI reading is requested for each bachelor's transcript. Refuses `NODE_ENV=production` and
+  non-local API hosts; idempotent on re-run. Verified against the review harness (everything except the PUT, whose
+  link is fake there); the PUT path mirrors the browser uploader.
+- `start-demo.cmd` writes ngrok's own failure reason into `demo-url.txt`; the 26 Dec failure was an outdated agent
+  (3.3.1 vs required 3.31) — `ngrok update` fixes it (GOTCHAS).

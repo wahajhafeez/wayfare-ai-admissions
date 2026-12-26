@@ -1,6 +1,8 @@
 @echo off
 rem Wayfare demo: starts the database, API, worker and web app on this PC and opens an ngrok link.
 rem Run by double-click from the repo root. Docker Desktop must be running. Stop with stop-demo.cmd.
+rem ngrok needs an authtoken (ngrok config add-authtoken …) and a current agent (ngrok update) — the free plan
+rem shows visitors a one-time warning page and the link changes on every start.
 setlocal
 cd /d "%~dp0"
 if not exist demo-logs mkdir demo-logs
@@ -38,7 +40,8 @@ start "Wayfare web" /min cmd /c "pnpm --filter @wayfare/frontend exec next start
 echo [5/5] Opening the ngrok tunnel to the web app only (the API is not exposed)...
 start "Wayfare ngrok" /min ngrok http 3217 --log demo-logs\ngrok.log
 timeout /t 20 /nobreak >nul
-powershell -NoProfile -Command "try { (Invoke-RestMethod http://127.0.0.1:4040/api/tunnels).tunnels[0].public_url } catch { 'ngrok did not start - see demo-logs\ngrok.log' }" > demo-url.txt
+rem If the tunnel did not come up, put ngrok's own reason in demo-url.txt (e.g. "agent version too old": run  ngrok update).
+powershell -NoProfile -Command "try { (Invoke-RestMethod http://127.0.0.1:4040/api/tunnels).tunnels[0].public_url } catch { $e = Select-String -Path demo-logs\ngrok.log -Pattern 'lvl=(crit|eror)' | Select-Object -Last 1; 'ngrok did not start: ' + ($(if ($e) { $e.Line -replace '^.*err=', '' } else { 'see demo-logs\ngrok.log' })) }" > demo-url.txt
 
 echo.
 echo Share this link:
