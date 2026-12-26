@@ -2,7 +2,7 @@ import {
   DIVISIONS,
   EXTRACTION_FIELDS,
   GRADING_SCHEMES,
-  TEST_SCORE_RULES,
+  scoreBandFor,
   type AnalyzableDocumentType,
   type Confidence,
   type EnglishTest,
@@ -224,7 +224,16 @@ export function validateExtraction(
     const test = normalizeTestName(testValue);
     if (!test) flag('test_name', 'Unknown test — please check');
     else {
-      const rules = TEST_SCORE_RULES[test];
+      // TOEFL iBT: 1–6 from 21 Jan 2026, 0–120 before; the report's own test date decides, else
+      // the number. Flags only, never accepts: the student confirms on the review screen.
+      const testDate = fields.get('test_date')?.value;
+      const parsedDate = testDate == null ? null : parseDocDate(testDate);
+      const overall = num('overall');
+      const rules = scoreBandFor(
+        test,
+        overall ?? undefined,
+        parsedDate ? parsedDate.toISOString().slice(0, 10) : undefined,
+      );
       const inBand = (
         v: number,
         r: { min: number; max: number; step: number },
@@ -232,7 +241,6 @@ export function validateExtraction(
         v >= r.min &&
         v <= r.max &&
         Math.abs(v / r.step - Math.round(v / r.step)) < 1e-9;
-      const overall = num('overall');
       if (overall !== null && !inBand(overall, rules))
         flag('overall', `Outside the ${testValue} score range — please check`);
       for (const key of SUBSCORE_KEYS) {

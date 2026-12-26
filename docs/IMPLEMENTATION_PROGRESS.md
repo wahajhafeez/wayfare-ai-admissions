@@ -422,4 +422,8 @@ backend e2e 81 · frontend 42.
   `toeflScaleOf()`, `scoreBandFor(test, overall?, testDate?)`. Student scores validate against the scale their test
   date implies; admin language requirements against the scale the number is on. Nothing is converted (ADR-008); the
   matcher keeps "uncertain" for a score and a requirement on different scales, now through the shared helper.
-- Tests: shared 25 (+1), catalog contract (+2 assertions); matcher spec unchanged and green.
+- Review (2026-12-26): the matcher now takes a score's scale from its test date (`toeflScaleOfScore`, with "above 6 is
+  0–120" for rows stored before this rule) and a requirement's from its number — the same rules validation uses — so
+  a 0–120 total that happens to be ≤ 6 can never "meet" a 1–6 requirement. The document-analysis validator flags
+  TOEFL scores against the band the report's own test date implies.
+- Tests: shared 25 (+1), catalog contract (+2 assertions), matcher spec +2 assertions.

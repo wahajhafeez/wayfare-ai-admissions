@@ -219,6 +219,16 @@ export type ToeflScale = 'points' | 'band';
 export const toeflScaleOf = (overall: number): ToeflScale => (overall <= 6 ? 'band' : 'points');
 
 /**
+ * The scale of a stored score: its test date decides (as validation did), except that a number above
+ * 6 can only be 0–120 — a row stored before this rule existed may carry a 2026 date with a 0–120 total.
+ */
+export function toeflScaleOfScore(overall: number, testDate?: string | null): ToeflScale {
+  if (overall > 6) return 'points';
+  if (testDate) return testDate >= TOEFL_IBT_BAND_SCALE_FROM ? 'band' : 'points';
+  return 'band';
+}
+
+/**
  * The band to validate a score or requirement against. For TOEFL iBT the test date decides when
  * known (a test taken on or after 21 Jan 2026 is on the 1–6 scale); otherwise the number itself.
  */
