@@ -364,6 +364,16 @@ describe('Verification (e2e)', () => {
     // so its second step (flagging the programs, idempotent) can't be lost.
     expect(await checks.recheck(src.id, FIRST_TRY)).toEqual({ changed: true });
 
+    // "Re-checked → active" is refused while the source that flagged it is still unverified: it
+    // names the source, and nothing is logged or changed.
+    const refused = await http()
+      .post(`${API}/programs/${program.id}/reactivate`)
+      .set('Authorization', auth)
+      .send({ note: 'looks fine' })
+      .expect(409);
+    expect(refused.body.error.details.sources.map((x: { id: string }) => x.id)).toEqual([src.id]);
+    expect((await getProgram(program.id)).status).toBe('needs_reverification');
+
     // An admin re-checks by hand: active again, fresh baseline next time.
     await http()
       .post(`${API}/sources/${src.id}/verify`)
@@ -400,6 +410,54 @@ describe('Verification (e2e)', () => {
       (l) => l.entityType === 'program' && l.actorType === 'job',
     );
     expect(programLog?.newValue).toEqual({ status: 'needs_reverification' });
+
+    // Re-verifying the source does not touch the program: the admin re-checks its facts and sets
+    // it active, with a note that the log keeps beside the job's entry. A note is required.
+    expect((await getProgram(program.id)).status).toBe('needs_reverification');
+    await http()
+      .post(`${API}/programs/${program.id}/reactivate`)
+      .set('Authorization', auth)
+      .send({ note: '' })
+      .expect(400);
+    const active = programDetailSchema.parse(
+      (
+        await http()
+          .post(`${API}/programs/${program.id}/reactivate`)
+          .set('Authorization', auth)
+          .send({ note: 'Requirements and deadline re-checked on the program page; unchanged.' })
+          .expect(200)
+      ).body,
+    );
+    expect(active.status).toBe('active');
+    const reactivated = (await logsOf(src.id)).find(
+      (l) => l.entityType === 'program' && l.actorType === 'user' && l.action === 'verified',
+    );
+    expect(reactivated?.newValue).toEqual({ status: 'active' });
+    expect(reactivated?.note).toMatch(/re-checked/);
+    expect(reactivated?.sourceId).toBe(src.id); // beside the job's flag entry, under the changed source
+    const [audit] = await t.db
+      .select()
+      .from(auditLogs)
+      .where(and(eq(auditLogs.action, 'program.reactivated'), eq(auditLogs.entityId, program.id)));
+    expect(audit?.metadata).toMatchObject({ note: expect.stringMatching(/re-checked/), sourcesChecked: [src.id] });
+    // Only a flagged program can be set active this way; an edit form covers every other change.
+    await http()
+      .post(`${API}/programs/${program.id}/reactivate`)
+      .set('Authorization', auth)
+      .send({ note: 'again' })
+      .expect(409);
+    // Admin only, and never a hint that a program exists.
+    const student = await signUpStudent(t.app);
+    await http()
+      .post(`${API}/programs/${program.id}/reactivate`)
+      .set('Authorization', student.auth)
+      .send({ note: 'nope' })
+      .expect(403);
+    await http()
+      .post(`${API}/programs/01a2a25e-0000-7000-8000-000000000000/reactivate`)
+      .set('Authorization', auth)
+      .send({ note: 'missing program' })
+      .expect(404);
   });
 
   it('retries temporary failures, then marks a source unreachable', async () => {

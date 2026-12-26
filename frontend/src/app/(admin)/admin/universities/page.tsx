@@ -4,6 +4,7 @@ import { Suspense } from 'react';
 import { saveUniversityAction } from '@/features/catalog/actions';
 import { ActionForm } from '@/features/catalog/components/action-form';
 import { AddPanel, AdminSection } from '@/features/catalog/components/admin-section';
+import { Pager, pickCursor } from '@/features/catalog/components/pager';
 import { UniversityFields } from '@/features/catalog/components/catalog-fields';
 import { listCountries, listPortals, listUniversities } from '@/features/catalog/data';
 import { requireRole } from '@/lib/auth/current-user';
@@ -23,9 +24,17 @@ export default function UniversitiesPage({ searchParams }: PageProps<'/admin/uni
 
 async function Universities({ searchParams }: { searchParams: PageProps<'/admin/universities'>['searchParams'] }) {
   await requireRole('platform_admin');
-  const raw = (await searchParams).country;
+  const sp = await searchParams;
+  const raw = sp.country;
   const country = raw === 'DE' || raw === 'NL' ? raw : undefined;
-  const [countries, portals, unis] = await Promise.all([listCountries(), listPortals(), listUniversities(country)]);
+  const cursor = pickCursor(sp.cursor);
+  const [countries, portals, unis] = await Promise.all([listCountries(), listPortals(), listUniversities(country, cursor)]);
+  const pageHref = (c: string | undefined) => {
+    const q = new URLSearchParams();
+    if (country) q.set('country', country);
+    if (c) q.set('cursor', c);
+    return q.size ? `/admin/universities?${q}` : '/admin/universities';
+  };
   return (
     <>
       <AddPanel label="+ Add a university">
@@ -72,6 +81,7 @@ async function Universities({ searchParams }: { searchParams: PageProps<'/admin/
             ))}
           </ul>
         )}
+        <Pager cursor={cursor} nextCursor={unis.nextCursor} shown={unis.data.length} href={pageHref} />
       </AdminSection>
     </>
   );

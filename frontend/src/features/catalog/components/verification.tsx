@@ -9,7 +9,7 @@ import {
 } from '@wayfare/shared';
 import Link from 'next/link';
 import { SourceBadge } from '@/components/ui/source-badge';
-import { flagConflictAction, resolveConflictAction, verifySourceAction } from '../actions';
+import { flagConflictAction, reactivateProgramAction, resolveConflictAction, verifySourceAction } from '../actions';
 import { ENTITY_LABELS, VERIFICATION_ACTION_LABELS } from '../labels';
 import { ActionForm } from './action-form';
 import { FormSelect, FormText, FormTextarea } from './fields';
@@ -37,6 +37,25 @@ export function VerifySourceForm({ sourceId, compact = false }: { sourceId: stri
         <FormText label="What you checked (optional)" name="note" placeholder="e.g. deadline unchanged" />
       </div>
     </ActionForm>
+  );
+}
+
+/**
+ * A program the re-verification job flagged: once every fact has been re-checked on its official
+ * page, the admin sets it active again here. Until then students see every verdict as "uncertain".
+ */
+export function ReactivateProgramForm({ programId }: { programId: string }) {
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border border-status-progress-fg/30 bg-status-progress-bg p-4">
+      <p className="text-sm text-ink">
+        <span className="font-medium">A source this program cites changed.</span> Students see it with every verdict
+        “uncertain” until you re-check each requirement and deadline on the official page. First mark every source it
+        cites re-verified (the button is refused while one is still flagged or stale), then set it active here.
+      </p>
+      <ActionForm action={reactivateProgramAction.bind(null, programId)} submitLabel="Re-checked — set active" successMessage="Program is active again.">
+        <FormText label="What you checked" name="note" maxLength={1000} placeholder="e.g. requirements and deadline unchanged on the program page" />
+      </ActionForm>
+    </div>
   );
 }
 

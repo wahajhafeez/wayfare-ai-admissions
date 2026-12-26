@@ -25,7 +25,7 @@ Request/response schemas live in `shared/src/*.ts` (`@wayfare/shared`); details 
 | `/admin/sources`, `/admin/sources/[id]` | `GET|POST /admin/sources`, `GET|PUT /admin/sources/:id`, `POST /admin/sources/:id/verify`, `GET /admin/sources/:id/logs` | `modules/verification` | `sources`, `verification_logs` | T5/T6 |
 | `/admin/portals` | `GET /admin/countries`, `GET|POST /admin/application-portals`, `PUT /admin/application-portals/:id` | `modules/catalog` | `countries` (DE, NL seeded), `application_portals` | T5 |
 | `/admin/universities`, `/admin/universities/[id]` | `GET|POST /admin/universities`, `GET|PUT /admin/universities/:id` | `modules/catalog` | `universities` | T5 |
-| `/admin/programs`, `/new`, `/[id]` | `GET|POST /admin/programs`, `GET|PUT /admin/programs/:id`, `POST|PUT|DELETE /admin/programs/:id/{requirements,language-requirements,deadlines}[/:factId]` (DELETE = retire) | `modules/catalog` | `programs`, `requirements` (+ `rule` jsonb), `language_requirements`, `deadlines` | T5/T7 |
+| `/admin/programs`, `/new`, `/[id]` | `GET|POST /admin/programs`, `GET|PUT /admin/programs/:id`, `POST /admin/programs/:id/reactivate`, `POST|PUT|DELETE /admin/programs/:id/{requirements,language-requirements,deadlines}[/:factId]` (DELETE = retire) | `modules/catalog` | `programs`, `requirements` (+ `rule` jsonb), `language_requirements`, `deadlines` | T5/T7 |
 | `/admin/queue` | `GET /admin/verification-queue`, `POST /admin/conflicts`, `GET /admin/conflicts`, `POST /admin/conflicts/:id/resolve` | catalog + verification | `fact_conflicts` | T6 |
 | `/admin/attestation` | `GET|POST /admin/attestation-steps`, `PUT …/:id`, `GET|POST /admin/attestation-rules`, `PUT …/:id` | `modules/roadmap/attestation.service.ts` | `attestation_steps`, `attestation_rules` | T8 |
 

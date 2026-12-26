@@ -5,6 +5,7 @@ import { Suspense } from 'react';
 import { SourceBadge } from '@/components/ui/source-badge';
 import { StatusTag } from '@/components/ui/status-tag';
 import { AdminSection } from '@/features/catalog/components/admin-section';
+import { Pager, pickCursor } from '@/features/catalog/components/pager';
 import { listPrograms } from '@/features/catalog/data';
 import { PROGRAM_STATUS_TAGS } from '@/features/catalog/labels';
 import { requireRole } from '@/lib/auth/current-user';
@@ -35,8 +36,10 @@ async function Programs({ searchParams }: { searchParams: PageProps<'/admin/prog
   const sp = await searchParams;
   const country = pick(sp.country, ['DE', 'NL'] as const);
   const status = pick(sp.status, PROGRAM_STATUSES);
-  const { data: items } = await listPrograms({ country, status });
-  const href = (next: { country?: string | undefined; status?: string | undefined }) => {
+  const cursor = pickCursor(sp.cursor);
+  const { data: items, nextCursor } = await listPrograms({ country, status, cursor });
+  // A filter change starts from the first page again (no cursor).
+  const href = (next: { country?: string | undefined; status?: string | undefined; cursor?: string | undefined }) => {
     const q = new URLSearchParams(Object.entries({ country, status, ...next }).filter((e): e is [string, string] => !!e[1]));
     return q.size ? `/admin/programs?${q}` : '/admin/programs';
   };
@@ -82,6 +85,7 @@ async function Programs({ searchParams }: { searchParams: PageProps<'/admin/prog
           ))}
         </ul>
       )}
+      <Pager cursor={cursor} nextCursor={nextCursor} shown={items.length} href={(c) => href({ cursor: c })} />
     </AdminSection>
   );
 }

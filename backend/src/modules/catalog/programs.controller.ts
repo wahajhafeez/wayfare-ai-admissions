@@ -16,6 +16,7 @@ import {
   programInputSchema,
   programListQuerySchema,
   programUpdateSchema,
+  reactivateProgramInputSchema,
   requirementInputSchema,
   type Deadline,
   type DeadlineInput,
@@ -25,6 +26,7 @@ import {
   type ProgramInput,
   type ProgramSummary,
   type ProgramUpdate,
+  type ReactivateProgramInput,
   type Requirement,
   type RequirementInput,
 } from '@wayfare/shared';
@@ -75,6 +77,19 @@ export class ProgramsController {
     @Body(new ZodValidationPipe(programUpdateSchema)) body: ProgramUpdate,
   ): Promise<ProgramDetail> {
     return this.catalog.updateProgram(id, body, actorOf(auth, req));
+  }
+
+  /** Admin re-checked a flagged program's facts: back to active, with a note in the log. */
+  @Post(':id/reactivate')
+  @HttpCode(200)
+  reactivate(
+    @CurrentAuth() auth: AuthContext,
+    @Req() req: Request,
+    @Param('id', idParam) id: string,
+    @Body(new ZodValidationPipe(reactivateProgramInputSchema))
+    body: ReactivateProgramInput,
+  ): Promise<ProgramDetail> {
+    return this.catalog.reactivateProgram(id, body, actorOf(auth, req));
   }
 
   // ─── Requirements ───
