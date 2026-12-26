@@ -60,7 +60,7 @@ Facts in the PDF about HEC fees, processes and deadlines are a **snapshot** — 
 | Backend | NestJS 12 (ESM) — HTTP API **and** queue worker entrypoint — `backend/` |
 | Contracts | `@wayfare/shared` — zod schemas + enums shared by both apps — `shared/` |
 | DB | PostgreSQL 17 + pgvector (no separate vector DB for MVP) |
-| ORM / migrations | Drizzle ORM + drizzle-kit (SQL migrations committed, `0000`–`0008`) |
+| ORM / migrations | Drizzle ORM + drizzle-kit (SQL migrations committed, `0000`–`0009`) |
 | Jobs | pg-boss (Postgres-backed queue, `pgboss` schema; no Redis) + `worker.ts` (ADR-014) |
 | Files | S3-compatible object storage, private bucket, SSE-KMS; MinIO locally |
 | AI | One LLM provider behind an `LlmClient` port; narrow agents. Gemini for development (ADR-013) |
@@ -91,7 +91,7 @@ wayfare ai admisions/            # repo root (pnpm workspace)
 │   │   ├── app.module.ts, app.setup.ts
 │   │   ├── config/              # zod-validated env
 │   │   ├── common/              # decorators, filters, pipes, http helpers, types
-│   │   ├── database/            # drizzle module, schema/<domain>.ts, migrations/ (0000–0008)
+│   │   ├── database/            # drizzle module, schema/<domain>.ts, migrations/ (0000–0009)
 │   │   ├── modules/<domain>/    # audit, auth, profiles, documents, verification, catalog,
 │   │   │                        # matching, roadmap (attestation + tasks), billing
 │   │   ├── ai/                  # LlmClient port, providers (gemini, fake), agents/document-analysis

@@ -4,8 +4,9 @@ import { ENV, type Env } from '../../config/env.js';
 
 /**
  * One throttler configuration for the whole API (in-memory storage; fine for one API replica —
- * a shared store is a deploy decision, D5). Nothing is limited by default: a route opts in with
- * `@UseGuards(ThrottlerGuard | UserThrottlerGuard)` and, where its own budget differs from
+ * a shared store is a deploy decision, D5). Every signed-in request counts against the per-user
+ * budget (`UserRateLimitGuard`, `USER_RATE_LIMIT_PER_MINUTE`); a route adds its own limit with
+ * `@UseGuards(ThrottlerGuard | UserThrottlerGuard)` and, where its budget differs from
  * `AUTH_RATE_LIMIT_PER_MINUTE`, `@Throttle({ default: { limit, ttl } })`.
  */
 @Global()

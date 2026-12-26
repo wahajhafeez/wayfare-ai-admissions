@@ -29,12 +29,22 @@ export function formStateFromError(error: unknown): AuthFormState {
       case ERROR_CODES.INVALID_CREDENTIALS:
         return { message: 'Email or password is incorrect.' };
       case ERROR_CODES.RATE_LIMITED:
-        return { message: 'Too many attempts. Please wait a minute and try again.' };
+        return { message: rateLimitedMessage(error.details) };
       case ERROR_CODES.VALIDATION_FAILED:
         return { message: 'Please check the highlighted fields and try again.' };
     }
   }
   return { message: "We couldn't complete that right now. Please try again in a moment." + devCause(error) };
+}
+
+/** The lockout says how long it lasts (`retryAfterSeconds`); the per-address throttle is a minute. */
+export function rateLimitedMessage(details: unknown): string {
+  const seconds = (details as { retryAfterSeconds?: unknown } | undefined)?.retryAfterSeconds;
+  if (typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 90) {
+    const minutes = Math.ceil(seconds / 60);
+    return `Too many sign-in attempts. Please wait ${minutes} minutes and try again.`;
+  }
+  return 'Too many attempts. Please wait a minute and try again.';
 }
 
 /** Development only: append the API's underlying cause (e.g. ECONNREFUSED) so failures are obvious locally. */

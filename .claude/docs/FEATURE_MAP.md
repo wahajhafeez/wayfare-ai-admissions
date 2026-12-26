@@ -36,7 +36,7 @@ Request/response schemas live in `shared/src/*.ts` (`@wayfare/shared`); details 
 | `document.analyze` | `POST /documents/:id/analyze` | Reads the document with the LLM, validates with zod, low confidence flagged; student confirms |
 | `source.reverify-scan` | cron `17 */6 * * *` | Enqueues `source.reverify` for each due source |
 | `source.reverify` | from the scan or `POST /admin/sources/:id/verify` | Fetches page (robots.txt respected), hashes visible text; unchanged → dates forward; changed → `change_detected` + programs `needs_reverification` (facts untouched); repeated failure → `unreachable` |
-| `maintenance.cleanup` | cron every 15 min | Housekeeping (expired sessions / stale uploads) |
+| `maintenance.cleanup` | cron every 15 min | Housekeeping (stuck analyses, expired sessions, stale sign-in failure counters, abandoned uploads) |
 
 ## Health
 
