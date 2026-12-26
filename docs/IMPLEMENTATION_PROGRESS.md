@@ -407,3 +407,11 @@ backend e2e 81 · frontend 42.
   `common/rate-limit/rate-limit.module.ts`, so any route can opt in.
 - The visual-review harness is excluded from `test:e2e` unless `HARNESS=1`.
 - Tests: backend unit 77 · e2e 84 (+3: per-user throttle, bounded sweep, poison rows do not block).
+
+## 2026-12-26 — CI workflow and PR template (`chore/ci-workflow`)
+
+- `.github/workflows/ci.yml` on push / PR to `main` and `stage`: gitleaks (full history), typecheck + lint + unit +
+  e2e (PGlite in-process, no services), `pnpm audit --audit-level high`, CodeQL. Actions pinned to commit SHAs with the
+  tag as a comment; least-privilege `permissions`; concurrency cancels superseded runs.
+- `.github/pull_request_template.md`: what / why / how tested / migration notes + the `code-review` checklist.
+- Not yet run anywhere: it runs on the first push. CodeQL on a private repo needs GitHub Advanced Security.

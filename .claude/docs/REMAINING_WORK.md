@@ -138,8 +138,12 @@ Dependencies and tooling:
   `eslint-config-next`, fixed in 11.0.8) and esbuild 0.18.20 (through `drizzle-kit`). Security rule 5.4 allows
   90 days (until 2027-03-13). Both are dev tools only.
 - [x] Docker images in `docker-compose.yml` pinned by digest (2026-12-14). Update steps are in the file.
-- [ ] Before the repo goes to GitHub: CI workflow (secret scan, code scan, dependency audit, tests) and a
-  pull-request template with the security checklist.
+- [x] Before the repo goes to GitHub: CI workflow (secret scan, code scan, dependency audit, tests) and a
+  pull-request template with the security checklist. (done 2026-12-26, branch `chore/ci-workflow`)
+  `.github/workflows/ci.yml`: gitleaks over the full history, `pnpm audit --audit-level high`, typecheck + lint +
+  unit + e2e (PGlite, no services), CodeQL `security-and-quality`; every action pinned to a commit SHA. First run
+  happens on the first push — watch it; CodeQL needs code scanning enabled on the repo (free for public, GHAS for
+  private repos: if it is refused, delete that job or make the repo public).
 
 ## P1 — to take money and go live
 - [ ] **`script-src` CSP** (with D5): the theme-init inline script in `frontend/src/app/layout.tsx` is a static
