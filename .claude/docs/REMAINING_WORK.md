@@ -120,7 +120,8 @@ Security:
 - [x] **(S) Only sign-in and sign-up are rate-limited.** `GET /matches` runs about 6 queries per program on a
   pool of 10. Add a global throttle and batch the program loading. (throttle done 2026-12-26, branch `feat/auth-hardening`)
   `UserRateLimitGuard` as a global guard between `SessionGuard` and `RolesGuard`: `USER_RATE_LIMIT_PER_MINUTE` (default
-  300) per signed-in user across every route (one counter per user, not per handler). Batching the program loading in `GET /matches` is still open (P2).
+  300) per signed-in user across every route (one counter per user, not per handler). Program loading batched
+  2026-12-26 (`perf/matches-batch-load`): `CatalogService.getPrograms(ids)` — six queries per list, not per program. Batching the program loading in `GET /matches` is still open (P2).
 - [x] **Upload can be swapped after verification.** The presigned PUT URL stays valid after `/complete`.
   Copy to a final key or re-check the hash. `backend/src/modules/documents/documents.service.ts`. (fixed 2026-12-15) Checks run on a server-side copy under `<key>.verified`; only that copy is kept, and analysis re-checks the hash.
 - [x] **Malware scan only runs for analysed documents.** Scan in `completeUpload`. (fixed 2026-12-15)

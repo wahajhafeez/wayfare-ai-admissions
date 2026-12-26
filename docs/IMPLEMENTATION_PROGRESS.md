@@ -439,6 +439,14 @@ backend e2e 81 · frontend 42.
 - Tests: verification e2e extended (refused while the source is unverified, note required, log + audit rows, 409 when
   not flagged, 403 student, 404 unknown). Frontend typecheck/lint green.
 
+## 2026-12-26 — Batched program loading (`perf/matches-batch-load`)
+
+- `CatalogService.getPrograms(ids)` hydrates any number of programs with six queries (programs+university+country+
+  portal, requirements, language requirements, deadlines, source refs, open conflicts) instead of six per program;
+  `getProgram` and `activePrograms` (used by `GET /matches`, the shortlist and the roadmap) go through it. Order of
+  `ids` kept, duplicates and unknown ids dropped. e2e asserts the query count via repository spies and that the
+  batch equals the single loads.
+
 ## 2026-12-26 — Drag-and-drop upload (`feat/upload-dropzone`)
 
 - `features/documents/components/upload-form.tsx`: the file input sits inside a dropzone (dashed, highlights while a
