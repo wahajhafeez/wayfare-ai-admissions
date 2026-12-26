@@ -34,6 +34,10 @@ export class PgBossJobQueue
     this.boss = new PgBoss({
       connectionString: env.DATABASE_URL,
       schema: 'pgboss',
+      max: env.QUEUE_POOL_MAX,
+      ...(env.DATABASE_SSL === 'require'
+        ? { ssl: { rejectUnauthorized: false } }
+        : {}),
       supervise: role === 'worker',
       schedule: role === 'worker',
     });

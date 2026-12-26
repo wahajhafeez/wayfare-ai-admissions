@@ -83,3 +83,5 @@ Each of these cost real time once. Check here before debugging from scratch.
 | Symptom | Cause / fix |
 |---|---|
 | `ERR_PNPM_UNSUPPORTED_ENGINE` for `@nestjs/schematics@12.0.12` / `@angular-devkit/schematics-cli@22.2.3` (wants `^22.22.3`) | Node 22.21 or older. `nvm install 22.23.5 && nvm use 22.23.5` (the `.nvmrc` version), then `pnpm install --frozen-lockfile`. The warning also fires before every `pnpm run …` because `verifyDepsBeforeRun` re-checks; the command itself still runs. |
+| Deployed API answers 404 to everything (even sign-in) | `API_GATEWAY_SECRET` is set on the API but the caller (Vercel env, `demo:seed`) does not send the same value in `x-wayfare-gateway`. Health stays open, so the service looks up. |
+| Hosted Postgres: `ENETUNREACH` / connects then hangs | Supabase's direct host is IPv6-only and Render has no IPv6: use the session pooler URL (port 5432) with `DATABASE_SSL=require`. Keep `DATABASE_POOL_MAX` + `QUEUE_POOL_MAX` under the pooler's limit (~15 free). |

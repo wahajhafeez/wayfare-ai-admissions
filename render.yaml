@@ -1,0 +1,58 @@
+# Render Blueprint — the API (with the pg-boss worker in-process) on one free web service.
+# Database: a hosted Postgres with pgvector (Supabase/Neon) — set DATABASE_URL in the dashboard.
+# The web app runs on Vercel (docs/DEPLOYMENT.md). Everything here is a DEMO deployment:
+# DEMO_MODE=true relaxes the production gates for the test checkout, the missing malware scanner
+# and — if no key is set — the fake LLM. Never point real students at it.
+services:
+  - type: web
+    name: wayfare-api
+    runtime: node
+    plan: free
+    region: frankfurt
+    branch: stage
+    autoDeployTrigger: commit
+    healthCheckPath: /api/v1/health
+    buildCommand: npm i -g pnpm@12.23.0 && pnpm install --frozen-lockfile && pnpm run build:shared && pnpm --filter @wayfare/backend run build
+    startCommand: cd backend && node scripts/migrate.mjs && node dist/main.js
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DEMO_MODE
+        value: "true"
+      - key: WORKER_IN_PROCESS
+        value: "true"
+      # Render's load balancer + the Next.js server on Vercel (which forwards the student's IP).
+      - key: TRUST_PROXY_HOPS
+        value: "2"
+      - key: API_GATEWAY_SECRET
+        generateValue: true # copy the generated value into Vercel as API_GATEWAY_SECRET
+      - key: DATABASE_URL
+        sync: false # paste in the dashboard: the pooler URL (IPv4), never the direct IPv6 host
+      - key: DATABASE_SSL
+        value: require
+      - key: DATABASE_POOL_MAX
+        value: "4"
+      - key: QUEUE_POOL_MAX
+        value: "3"
+      - key: SESSION_TTL_DAYS
+        value: "30"
+      - key: S3_BUCKET
+        value: wayfare-documents
+      - key: S3_REGION
+        value: auto
+      - key: S3_ENDPOINT
+        sync: false # e.g. https://<account>.r2.cloudflarestorage.com or the Supabase Storage S3 endpoint
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      # Starts with the fake LLM so the first deploy boots without a key. For real readings set
+      # LLM_PROVIDER=gemini and paste LLM_API_KEY in the dashboard (sample documents only, D2/D3).
+      - key: LLM_PROVIDER
+        value: fake
+      - key: LLM_MODEL
+        value: gemini-3.5-flash
+      - key: MALWARE_SCANNER
+        value: none
+      - key: PAYMENT_PROVIDER
+        value: dev

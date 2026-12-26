@@ -22,7 +22,10 @@ export type Database = NodePgDatabase<typeof schema>;
       useFactory: (env: Env) =>
         new pg.Pool({
           connectionString: env.DATABASE_URL,
-          max: 10,
+          max: env.DATABASE_POOL_MAX,
+          ...(env.DATABASE_SSL === 'require'
+            ? { ssl: { rejectUnauthorized: false } }
+            : {}),
           // Fail fast instead of hanging (security rule 4.13): no free connection within 10 s,
           // or one statement running longer than 30 s, is an error.
           connectionTimeoutMillis: 10_000,

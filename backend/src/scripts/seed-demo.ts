@@ -6,7 +6,8 @@
  *
  *   ADMIN_EMAIL=… ADMIN_PASSWORD='…' pnpm run demo:seed
  *
- * Needs: the API running (API_URL, default http://localhost:4000/api/v1), MinIO reachable at the
+ * Needs: the API running (API_URL, default http://localhost:4000/api/v1; API_GATEWAY_SECRET when the
+ * deployment sets one), MinIO reachable at the
  * presigned URL the API hands out, an existing platform_admin (pnpm run admin:create), and ideally
  * the worker running so the sample documents get their fake "AI reading".
  *
@@ -74,6 +75,8 @@ async function call<T = unknown>(
 ): Promise<T> {
   const headers: Record<string, string> = { ...opts.headers };
   if (opts.auth) headers.Authorization = opts.auth;
+  // A deployed API behind API_GATEWAY_SECRET answers 404 without this header.
+  if (process.env.API_GATEWAY_SECRET) headers['x-wayfare-gateway'] = process.env.API_GATEWAY_SECRET;
   const init: RequestInit = { method, headers };
   if (opts.body !== undefined && method !== 'GET') {
     headers['Content-Type'] = 'application/json';

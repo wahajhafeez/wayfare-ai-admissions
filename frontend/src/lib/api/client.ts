@@ -37,6 +37,8 @@ export async function apiRequest(
 ): Promise<unknown> {
   const requestHeaders = new Headers({ accept: 'application/json' });
   if (body !== undefined) requestHeaders.set('content-type', 'application/json');
+  const { API_URL, API_GATEWAY_SECRET } = serverEnv();
+  if (API_GATEWAY_SECRET) requestHeaders.set('x-wayfare-gateway', API_GATEWAY_SECRET);
   for (const [name, value] of Object.entries(extra ?? {})) requestHeaders.set(name, value);
 
   if (authenticated) {
@@ -48,7 +50,7 @@ export async function apiRequest(
   const clientIp = (await headers()).get('x-forwarded-for')?.split(',')[0]?.trim();
   if (clientIp) requestHeaders.set('x-forwarded-for', clientIp);
 
-  const response = await fetch(`${serverEnv().API_URL}${path}`, {
+  const response = await fetch(`${API_URL}${path}`, {
     method,
     headers: requestHeaders,
     body: body === undefined ? undefined : JSON.stringify(body),

@@ -439,6 +439,26 @@ backend e2e 81 · frontend 42.
 - Tests: verification e2e extended (refused while the source is unverified, note required, log + audit rows, 409 when
   not flagged, 403 student, 404 unknown). Frontend typecheck/lint green.
 
+## 2026-12-27 — Free-tier demo deployment config (`chore/deploy-free-tier`)
+
+- `DEMO_MODE=true`: a deployment that is openly a demo — the three production gates (test checkout, no
+  malware scanner, fake LLM) become start-up warnings instead of refusals; `assertNotProduction` honours it;
+  the web app shows a banner (`NEXT_PUBLIC_DEMO_BANNER=1`, `DemoBanner`). Anything but the literal `true`
+  keeps the gates.
+- `WORKER_IN_PROCESS=true`: `QueueModule` gives the API process the worker role and `main.ts` calls the new
+  `startWorker()` (shared with `worker.ts`) after listen — one free-tier service runs API + jobs.
+- `API_GATEWAY_SECRET` (≥32 chars): `gatewayGuard` answers 404 to any request without
+  `x-wayfare-gateway: <secret>` except `/health*`; the Next.js BFF sends it (`lib/env`, `lib/api/client`), as
+  does `demo:seed`. Constant-time compare.
+- `DATABASE_SSL=require`, `DATABASE_POOL_MAX`, `QUEUE_POOL_MAX` for hosted poolers; `migrate.mjs` no longer
+  requires `backend/.env` (host env is enough).
+- `render.yaml` (Render blueprint: free web service, migrations in the start command, generated gateway
+  secret, secrets `sync: false`), `docs/DEPLOYMENT.md` (Vercel + Render + Supabase/Neon + R2, one-time setup,
+  pool sizing, what is still open).
+- Verified by booting the exact Render configuration against a fresh Postgres 16 + pgvector in the review
+  container: migrations, in-process worker schedules, health open, 404 without the header, `admin:create`
+  and `demo:seed` through the gateway. Tests: env spec (+2), `app.e2e-spec` gateway (+2).
+
 ## 2026-12-26 — Batched program loading (`perf/matches-batch-load`)
 
 - `CatalogService.getPrograms(ids)` hydrates any number of programs with six queries (programs+university+country+

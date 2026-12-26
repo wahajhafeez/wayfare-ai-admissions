@@ -14,13 +14,18 @@ const fail = (msg) => {
   process.exit(1);
 };
 
-if (!existsSync(envFile)) fail('backend/.env is missing. From the repo root run:  cp backend/.env.example backend/.env');
-process.loadEnvFile(envFile);
+// Locally the URL comes from backend/.env; on a host it is already in the environment.
+if (existsSync(envFile)) process.loadEnvFile(envFile);
 const url = process.env.DATABASE_URL;
-if (!url) fail('DATABASE_URL is not set in backend/.env');
+if (!url) fail('DATABASE_URL is not set (backend/.env locally — cp backend/.env.example backend/.env — or the host environment)');
 
 const safeUrl = url.replace(/\/\/([^:/@]+):[^@]*@/, '//$1:***@');
-const pool = new pg.Pool({ connectionString: url, connectionTimeoutMillis: 5000, max: 1 });
+const pool = new pg.Pool({
+  connectionString: url,
+  connectionTimeoutMillis: 5000,
+  max: 1,
+  ...(process.env.DATABASE_SSL === 'require' ? { ssl: { rejectUnauthorized: false } } : {}),
+});
 
 try {
   await pool.query('select 1');
