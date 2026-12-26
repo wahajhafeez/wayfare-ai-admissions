@@ -43,4 +43,14 @@ export class UsersRepository {
   async setRole(id: string, role: UserRole): Promise<void> {
     await this.db.update(users).set({ role }).where(eq(users.id, id));
   }
+
+  /** Promotion by the CLI: new role AND new password in one statement (see create-admin.ts). */
+  async promote(
+    id: string,
+    role: UserRole,
+    passwordHash: string,
+    tx: Pick<Database, 'update'> = this.db,
+  ): Promise<void> {
+    await tx.update(users).set({ role, passwordHash }).where(eq(users.id, id));
+  }
 }

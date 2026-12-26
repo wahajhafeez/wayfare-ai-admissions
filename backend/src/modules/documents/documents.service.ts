@@ -26,6 +26,7 @@ import { ProfilesService } from '../profiles/profiles.service.js';
 import { toDocument } from './documents.mapper.js';
 import { documentObjectKeys, VERIFIED_SUFFIX } from './storage-keys.js';
 import { DocumentsRepository } from './documents.repository.js';
+import { safeError } from '../../common/http/safe-error.js';
 
 const UPLOAD_URL_TTL_SECONDS = 10 * 60;
 const DOWNLOAD_URL_TTL_SECONDS = 5 * 60;
@@ -153,7 +154,7 @@ export class DocumentsService {
         // moment could leave the file behind. Every later call cleans up again (best effort).
         await this.deleteObjects(doc).catch((error: unknown) =>
           this.logger.warn(
-            { documentId: doc.id, error: String(error) },
+            { documentId: doc.id, error: safeError(error) },
             'Could not delete a rejected upload; the maintenance job will retry',
           ),
         );
@@ -242,7 +243,7 @@ export class DocumentsService {
       // call and the maintenance job (discardAbandonedUploads) remove what is left.
       await this.deleteObjects(claim).catch((error: unknown) =>
         this.logger.warn(
-          { documentId: doc.id, error: String(error) },
+          { documentId: doc.id, error: safeError(error) },
           'Could not delete a rejected upload; the maintenance job will retry',
         ),
       );
@@ -261,7 +262,7 @@ export class DocumentsService {
     // Only the verified copy is kept.
     await this.storage.delete(uploadKey).catch((error: unknown) => {
       this.logger.warn(
-        { documentId: doc.id, error: String(error) },
+        { documentId: doc.id, error: safeError(error) },
         'Could not delete the upload key after verification',
       );
     });
@@ -327,11 +328,17 @@ export class DocumentsService {
     return { url, expiresAt: expiresAt.toISOString() };
   }
 
-  /** Removes the stored file now; keeps the row (soft-deleted) for the audit trail. */
+  /**
+   * Removes the stored file and every reading of it now; keeps the row (soft-deleted) for the audit
+   * trail. The readings hold the student's extracted personal data, so they do not outlive the file.
+   */
   async delete(userId: string, id: string, meta: RequestMeta): Promise<void> {
     const doc = await this.findOwnedOrThrow(userId, id);
     await this.deleteObjects(doc);
-    await this.repo.update(doc.id, { deletedAt: new Date() });
+    await this.repo.transaction(async (tx) => {
+      await this.repo.update(doc.id, { deletedAt: new Date() }, tx);
+      await this.repo.deleteExtractionsFor(doc.id, tx);
+    });
     await this.audit.record({
       action: 'document.deleted',
       actorUserId: userId,
@@ -403,7 +410,7 @@ export class DocumentsService {
         failures += 1;
         failedInARow += 1;
         this.logger.warn(
-          { documentId: doc.id, error: String(error) },
+          { documentId: doc.id, error: safeError(error) },
           'Failed to discard abandoned upload',
         );
         // Push it to the back of the queue; best effort (if this fails too, the next run sees it).
@@ -438,7 +445,7 @@ export class DocumentsService {
         await this.repo.update(doc.id, { deletedAt: new Date() });
       } catch (error) {
         this.logger.warn(
-          { documentId: doc.id, error: String(error) },
+          { documentId: doc.id, error: safeError(error) },
           'Failed to discard stale upload',
         );
       }

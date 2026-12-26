@@ -4,7 +4,8 @@
  * Read at build time; server component, no client JS.
  */
 export function DemoBanner() {
-  if (process.env.NEXT_PUBLIC_DEMO_BANNER !== '1') return null;
+  const flag = process.env.NEXT_PUBLIC_DEMO_BANNER;
+  if (flag !== '1' && flag !== 'true') return null;
   return (
     <div
       role="note"

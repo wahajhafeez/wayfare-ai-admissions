@@ -60,6 +60,18 @@ export class SessionsRepository {
     return rows.length;
   }
 
+  /** Every session of one user — after a password or role change made outside the app. */
+  async deleteAllForUser(
+    userId: string,
+    tx: Pick<Database, 'delete'> = this.db,
+  ): Promise<number> {
+    const rows = await tx
+      .delete(sessions)
+      .where(eq(sessions.userId, userId))
+      .returning({ id: sessions.id });
+    return rows.length;
+  }
+
   async deleteExpiredForUser(userId: string, now: Date): Promise<void> {
     await this.db
       .delete(sessions)

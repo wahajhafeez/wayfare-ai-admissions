@@ -543,6 +543,39 @@ describe('Document analysis (e2e)', () => {
     expect(t.llm.calls).toHaveLength(0);
   });
 
+  it('discards a reading finished after the document was deleted mid-run, and deleting removes readings', async () => {
+    const { documentExtractions, documents } = await import('../src/database/schema/index.js');
+    const { auth } = await signUpStudent(t.app);
+    // 1. Delete lands while the model is "reading": nothing is stored, status stays deleted.
+    const racing = await uploaded(auth);
+    t.llm.respondWith(cleanTranscript);
+    t.llm.beforeAnswer = async () => {
+      await http().delete(`${D}/${racing}`).set('Authorization', auth).expect(204);
+    };
+    await analyze(auth, racing).expect(202);
+    await runQueued();
+    expect(
+      await t.db.select().from(documentExtractions).where(eq(documentExtractions.documentId, racing)),
+    ).toHaveLength(0);
+    const [row] = await t.db.select().from(documents).where(eq(documents.id, racing));
+    expect(row?.deletedAt).not.toBeNull();
+    expect(row?.status).toBe('processing'); // untouched by the worker; the sweep handles it
+
+    // 2. A finished reading goes when its document goes (it holds the student's data).
+    const done = await uploaded(auth);
+    t.llm.respondWith(cleanTranscript);
+    await analyze(auth, done).expect(202);
+    await runQueued();
+    expect(
+      await t.db.select().from(documentExtractions).where(eq(documentExtractions.documentId, done)),
+    ).toHaveLength(1);
+    await http().delete(`${D}/${done}`).set('Authorization', auth).expect(204);
+    expect(
+      await t.db.select().from(documentExtractions).where(eq(documentExtractions.documentId, done)),
+    ).toHaveLength(0);
+    await http().get(`${D}/${done}/extraction`).set('Authorization', auth).expect(404);
+  });
+
   it('audits analysis without storing what was read', async () => {
     const { auth } = await signUpStudent(t.app);
     const id = await uploaded(auth);

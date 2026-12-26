@@ -10,9 +10,9 @@ services:
     plan: free
     region: frankfurt
     branch: stage
-    autoDeployTrigger: commit
+    autoDeployTrigger: checksPass # only after the GitHub Actions CI on stage is green
     healthCheckPath: /api/v1/health
-    buildCommand: npm i -g pnpm@12.23.0 && pnpm install --frozen-lockfile && pnpm run build:shared && pnpm --filter @wayfare/backend run build
+    buildCommand: npm i -g pnpm@12.23.0 && pnpm install --frozen-lockfile --prod=false && pnpm run build:shared && pnpm --filter @wayfare/backend run build
     startCommand: cd backend && node scripts/migrate.mjs && node dist/main.js
     envVars:
       - key: NODE_ENV
@@ -21,19 +21,22 @@ services:
         value: "true"
       - key: WORKER_IN_PROCESS
         value: "true"
-      # Render's load balancer + the Next.js server on Vercel (which forwards the student's IP).
+      # No hop counting: the student's IP comes from the BFF's x-wayfare-client-ip once the
+      # gateway secret matched (app.setup.ts), so X-Forwarded-For is never trusted here.
       - key: TRUST_PROXY_HOPS
-        value: "2"
+        value: "0"
       - key: API_GATEWAY_SECRET
-        generateValue: true # copy the generated value into Vercel as API_GATEWAY_SECRET
+        generateValue: true # copy the generated value into Vercel as API_GATEWAY_SECRET (Production scope, sensitive)
       - key: DATABASE_URL
         sync: false # paste in the dashboard: the pooler URL (IPv4), never the direct IPv6 host
       - key: DATABASE_SSL
         value: require
+      # (3 + 2) per instance; two instances overlap during a deploy, plus the migration's one connection
+      # — stays under a free pooler's ~15.
       - key: DATABASE_POOL_MAX
-        value: "4"
-      - key: QUEUE_POOL_MAX
         value: "3"
+      - key: QUEUE_POOL_MAX
+        value: "2"
       - key: SESSION_TTL_DAYS
         value: "30"
       - key: S3_BUCKET

@@ -14,6 +14,7 @@ import {
   type JobName,
   type JobPayload,
 } from './jobs.js';
+import { safeError } from '../common/http/safe-error.js';
 
 export type QueueRole = 'api' | 'worker';
 
@@ -42,7 +43,7 @@ export class PgBossJobQueue
       schedule: role === 'worker',
     });
     this.boss.on('error', (error) =>
-      this.logger.error({ error: String(error) }, 'pg-boss error'),
+      this.logger.error({ error: safeError(error) }, 'pg-boss error'),
     );
   }
 
@@ -52,7 +53,7 @@ export class PgBossJobQueue
     } catch (error) {
       // The most common local failure: Docker's Postgres isn't running. Say so plainly, then stop.
       this.logger.error(
-        { error: String(error) },
+        { error: safeError(error) },
         'Cannot reach Postgres for the job queue. Locally: run  pnpm run db:up  then  pnpm run doctor',
       );
       throw error;

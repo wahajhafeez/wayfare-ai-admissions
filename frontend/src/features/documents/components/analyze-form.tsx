@@ -15,8 +15,8 @@ export function AnalyzeForm({ documentId, again = false }: { documentId: string;
       <label className="flex items-start gap-2 text-sm text-ink">
         <input type="checkbox" name="consent" required className="mt-1 accent-teal" />
         <span>
-          I agree to Wayfare’s AI reader processing this document to fill in my profile. I’ll check what it reads
-          before relying on it.
+          I agree to Wayfare’s AI reader (Google Gemini) processing this document to fill in my profile. I’ll
+          check what it reads before relying on it. Until Wayfare runs on a paid plan, upload sample documents only.
         </span>
       </label>
       <FormAlert message={state.status === 'error' ? state.message : undefined} />

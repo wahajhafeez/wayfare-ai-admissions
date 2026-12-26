@@ -16,6 +16,7 @@ import {
 import type { Request, Response } from 'express';
 import { ENV, type Env } from '../../config/env.js';
 import { describe as describeError } from '../../health/health.controller.js';
+import { safeError, safeStack } from '../http/safe-error.js';
 import { AppException } from '../http/app.exception.js';
 
 const CODE_BY_STATUS: Partial<Record<number, ErrorCode>> = {
@@ -72,9 +73,10 @@ export class HttpExceptionFilter implements ExceptionFilter {
     }
 
     if (status >= 500) {
+      // Never the raw stack: a query error's message carries the statement's parameters.
       this.logger.error(
-        { requestId, path: req.path },
-        exception instanceof Error ? exception.stack : String(exception),
+        { requestId, path: req.path, error: safeError(exception), stack: safeStack(exception) },
+        'Unhandled error',
       );
     }
 

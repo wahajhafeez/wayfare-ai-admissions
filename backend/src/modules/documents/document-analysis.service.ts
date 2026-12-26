@@ -24,6 +24,7 @@ import { DocumentAnalysisAgent } from '../../ai/agents/document-analysis/documen
 import { summarize } from '../../ai/agents/document-analysis/document-analysis.validate.js';
 import { LlmTransientError } from '../../ai/llm-client.js';
 import { AppException } from '../../common/http/app.exception.js';
+import { safeError } from '../../common/http/safe-error.js';
 import type { RequestMeta } from '../../common/http/request-meta.js';
 import type { DocumentRow } from '../../database/schema/index.js';
 import type { JobContext } from '../../jobs/jobs.js';
@@ -195,7 +196,14 @@ export class DocumentAnalysisService {
       }
 
       const { extraction } = outcome;
-      await this.repo.transaction(async (tx) => {
+      const finished = await this.repo.transaction(async (tx) => {
+        // A delete that landed while the model was reading wins: nothing is stored for it.
+        const row = await this.repo.finishAnalysis(
+          doc.id,
+          extraction.needsReview ? 'needs_review' : 'extracted',
+          tx,
+        );
+        if (!row) return false;
         await this.repo.insertExtraction(
           {
             documentId: doc.id,
@@ -212,12 +220,12 @@ export class DocumentAnalysisService {
           },
           tx,
         );
-        await this.repo.update(
-          doc.id,
-          { status: extraction.needsReview ? 'needs_review' : 'extracted' },
-          tx,
-        );
+        return true;
       });
+      if (!finished) {
+        this.logger.log({ documentId: doc.id }, 'Document deleted or changed during analysis; reading discarded');
+        return;
+      }
       // Metadata only: never field values (they are the student's personal data).
       await this.recordSystem('document.analyzed', doc, {
         needsReview: extraction.needsReview,
@@ -231,7 +239,7 @@ export class DocumentAnalysisService {
       this.logger.error(
         {
           documentId: doc.id,
-          error: String(error),
+          error: safeError(error), // never the raw message: a failed insert would carry the fields
           retryCount: context.retryCount,
         },
         'Document analysis failed',

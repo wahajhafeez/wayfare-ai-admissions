@@ -107,6 +107,23 @@ const envSchema = z
           'is required when LLM_PROVIDER=gemini (create one at https://aistudio.google.com)',
       });
     }
+    // Without the secret the public API address serves everyone and the client IP is whatever the
+    // caller says (X-Forwarded-For is appended to, not replaced, by most platforms).
+    if (env.NODE_ENV === 'production' && !env.API_GATEWAY_SECRET) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['API_GATEWAY_SECRET'],
+        message: 'is required in production: the API must only answer the web server',
+      });
+    }
+    // The URL's own sslmode would silently override DATABASE_SSL (`disable` → plaintext).
+    if (env.DATABASE_SSL === 'require' && /[?&]sslmode=/i.test(env.DATABASE_URL)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['DATABASE_URL'],
+        message: 'must not carry sslmode= when DATABASE_SSL=require decides the TLS mode',
+      });
+    }
     const realDeployment = env.NODE_ENV === 'production' && !env.DEMO_MODE;
     if (realDeployment && env.MALWARE_SCANNER === 'none') {
       ctx.addIssue({
