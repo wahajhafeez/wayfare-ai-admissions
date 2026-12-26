@@ -12,8 +12,8 @@ import { FormAlert } from '@/components/ui/form-alert';
 import { ProgressBar } from '@/components/ui/progress-bar';
 import { SelectField } from '@/components/ui/select-field';
 import { completeUploadAction, discardUploadAction, startUploadAction } from '../actions';
-import { DOCUMENT_TYPE_LABELS } from '../labels';
-import { precheckFile, putWithProgress, uploadContentType } from '../upload';
+import { DOCUMENT_TYPE_LABELS, formatBytes } from '../labels';
+import { pickDroppedFile, precheckFile, putWithProgress, uploadContentType } from '../upload';
 
 export interface LinkOption {
   id: string;
@@ -34,9 +34,43 @@ export function UploadForm({ qualifications, tests }: { qualifications: LinkOpti
   const [message, setMessage] = useState<string>();
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [success, setSuccess] = useState<string>();
+  const [file, setFile] = useState<File | null>(null);
+  const [dragging, setDragging] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  // dragenter/dragleave fire for every child; count them so the highlight doesn't flicker.
+  const dragDepth = useRef(0);
 
   const busy = phase !== 'idle';
+
+  function takeFile(next: File | null) {
+    setFile(next);
+    setFieldErrors((prev) => ({ ...prev, file: '' }));
+    setSuccess(undefined);
+  }
+
+  function onDrop(e: React.DragEvent<HTMLDivElement>) {
+    e.preventDefault();
+    dragDepth.current = 0;
+    setDragging(false);
+    if (busy) return;
+    const picked = pickDroppedFile(e.dataTransfer.files);
+    if (!picked.file) {
+      setFile(null);
+      setFieldErrors((prev) => ({ ...prev, file: picked.problem }));
+      return;
+    }
+    takeFile(picked.file);
+    // Keep the native input in step so a plain form reset clears both.
+    if (fileRef.current) {
+      try {
+        const dt = new DataTransfer();
+        dt.items.add(picked.file);
+        fileRef.current.files = dt.files;
+      } catch {
+        // Older WebKit: the input stays empty; state carries the file.
+      }
+    }
+  }
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -44,7 +78,6 @@ export function UploadForm({ qualifications, tests }: { qualifications: LinkOpti
     setFieldErrors({});
     setSuccess(undefined);
 
-    const file = fileRef.current?.files?.[0];
     if (!file) return setFieldErrors({ file: 'Choose a file to upload.' });
     const problem = precheckFile(file);
     if (problem) return setFieldErrors({ file: problem });
@@ -86,6 +119,7 @@ export function UploadForm({ qualifications, tests }: { qualifications: LinkOpti
     }
     setSuccess(`${DOCUMENT_TYPE_LABELS[type]} uploaded.`);
     if (fileRef.current) fileRef.current.value = '';
+    setFile(null);
     setLinkId('');
   }
 
@@ -160,20 +194,61 @@ export function UploadForm({ qualifications, tests }: { qualifications: LinkOpti
         <label htmlFor="field-file" className="text-sm font-medium text-ink">
           File
         </label>
-        <input
-          ref={fileRef}
-          id="field-file"
-          name="file"
-          type="file"
-          accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-          disabled={busy}
-          aria-invalid={fieldErrors.file ? true : undefined}
-          aria-describedby="field-file-hint"
-          className="text-sm text-ink file:mr-3 file:rounded-md file:border file:border-line file:bg-surface-strong file:px-3 file:py-2 file:text-sm file:text-ink"
-        />
-        <p id="field-file-hint" className="text-xs text-ink/60">
-          PDF, JPG or PNG, up to 10 MB. A clear scan of every page works best.
-        </p>
+        <div
+          data-testid="dropzone"
+          data-dragging={dragging || undefined}
+          onDragEnter={(e) => {
+            e.preventDefault();
+            dragDepth.current += 1;
+            if (!busy) setDragging(true);
+          }}
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = busy ? 'none' : 'copy';
+          }}
+          onDragLeave={() => {
+            dragDepth.current = Math.max(0, dragDepth.current - 1);
+            if (dragDepth.current === 0) setDragging(false);
+          }}
+          onDrop={onDrop}
+          className={`flex flex-col items-center gap-2 rounded-xl border border-dashed px-4 py-6 text-center transition-colors ${
+            dragging ? 'border-teal bg-teal-tint' : 'border-line-strong bg-paper-deep'
+          } ${busy ? 'opacity-70' : ''}`}
+        >
+          <p className="text-sm text-ink">
+            {file ? (
+              <>
+                <span className="font-medium">{file.name}</span>
+                <span className="text-ink/60"> · {formatBytes(file.size)}</span>
+              </>
+            ) : (
+              'Drag a file here, or'
+            )}
+          </p>
+          <input
+            ref={fileRef}
+            id="field-file"
+            name="file"
+            type="file"
+            accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+            disabled={busy}
+            onChange={(ev) => takeFile(ev.target.files?.[0] ?? null)}
+            aria-invalid={fieldErrors.file ? true : undefined}
+            aria-describedby="field-file-hint"
+            className="sr-only"
+          />
+          <label
+            htmlFor="field-file"
+            className={`inline-flex cursor-pointer items-center rounded-md border border-line bg-surface-strong px-3 py-1.5 text-sm font-medium text-ink hover:bg-teal-tint focus-within:ring-2 focus-within:ring-teal ${
+              busy ? 'pointer-events-none' : ''
+            }`}
+          >
+            {file ? 'Choose a different file' : 'Choose a file'}
+          </label>
+          <p id="field-file-hint" className="text-xs text-ink/60">
+            PDF, JPG or PNG, up to 10 MB. A clear scan of every page works best.
+          </p>
+        </div>
         {fieldErrors.file && <p className="text-sm text-status-attention-fg">{fieldErrors.file}</p>}
       </div>
 

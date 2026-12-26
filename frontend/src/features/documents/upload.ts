@@ -25,6 +25,21 @@ export function precheckFile(file: { name: string; type: string; size: number })
   return null;
 }
 
+/**
+ * The file a drop brings, or why it cannot be used. One document per upload: a multi-file drop is
+ * refused outright rather than silently taking the first, so nothing is uploaded by surprise.
+ */
+export function pickDroppedFile(
+  items: ArrayLike<File> | null | undefined,
+): { file: File; problem?: undefined } | { file?: undefined; problem: string } {
+  if (!items || items.length === 0) return { problem: 'Drop a PDF, JPG or PNG file.' };
+  if (items.length > 1) return { problem: 'Drop one file at a time.' };
+  const file = items[0];
+  if (!file) return { problem: 'Drop a PDF, JPG or PNG file.' };
+  const problem = precheckFile(file);
+  return problem ? { problem } : { file };
+}
+
 /** PUT to the signed URL with progress (fetch can't report upload progress). Client-only. */
 export function putWithProgress(
   url: string,
