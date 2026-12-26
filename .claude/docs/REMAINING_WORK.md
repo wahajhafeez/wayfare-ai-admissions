@@ -20,8 +20,8 @@ and update `docs/IMPLEMENTATION_PROGRESS.md`.
   translucent sidebar / top bar / content sheet, Inter, 18px radii, theme switch; applied to every student,
   admin, landing and auth screen through the token layer and `components/layout/app-shell.tsx`. Prototype:
   `claude/ui-prototype-glass.html` in the claude.ai Project.
-- [ ] Still rough: the documents upload has no drag-and-drop; the document reading (review) screen and the
-  admin forms kept their layout (only restyled).
+- [ ] Still rough: the document reading (review) screen and the admin forms kept their layout (only restyled).
+  (Drag-and-drop on the upload form done 2026-12-26, branch `feat/upload-dropzone`.)
 - [ ] Look at it in a real browser on the Windows machine with Docker data (so far checked on the review
   harness with TEST data, desktop 1100 px and phone 390 px).
 

@@ -439,6 +439,14 @@ backend e2e 81 · frontend 42.
 - Tests: verification e2e extended (refused while the source is unverified, note required, log + audit rows, 409 when
   not flagged, 403 student, 404 unknown). Frontend typecheck/lint green.
 
+## 2026-12-26 — Drag-and-drop upload (`feat/upload-dropzone`)
+
+- `features/documents/components/upload-form.tsx`: the file input sits inside a dropzone (dashed, highlights while a
+  file is over it, `data-dragging`); the native input is visually hidden but still labelled, focusable and used by the
+  "Choose a file" button, so keyboard and screen-reader flows are unchanged. One file per drop — `pickDroppedFile`
+  refuses multi-file drops and runs the same pre-check as the picker; the chosen name and size are shown. The dropped
+  file is mirrored into the input via `DataTransfer` where supported; state carries it otherwise.
+
 ## 2026-12-26 — Sign-in lockout and per-user rate limit (`feat/auth-hardening`)
 
 - Migration `0009_t11_sign_in_failures`: `sign_in_failures(email pk, failures, first_failed_at, last_failed_at, locked_until)`.
