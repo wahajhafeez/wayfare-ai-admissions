@@ -33,7 +33,7 @@ export function DocumentList({
           const link = (d.educationRecordId && linkLabels[d.educationRecordId]) || (d.testScoreId && linkLabels[d.testScoreId]);
           const reading = readingLinkLabel(d);
           return (
-            <li key={d.id} className="flex flex-col gap-2 rounded-xl border border-line bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+            <li key={d.id} className="flex flex-col gap-2 rounded-xl border border-line bg-surface-strong p-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
                 <p className="font-medium text-ink">
                   {DOCUMENT_TYPE_LABELS[d.type]}
@@ -49,14 +49,14 @@ export function DocumentList({
                 {reading && (
                   <Link
                     href={`/documents/${d.id}`}
-                    className="rounded-md border border-line bg-white px-4 py-2.5 text-sm font-medium text-teal hover:bg-paper-deep"
+                    className="rounded-md border border-line bg-surface-strong px-4 py-2.5 text-sm font-medium text-teal hover:bg-teal-tint"
                   >
                     {reading}
                   </Link>
                 )}
                 <a
                   href={`/documents/${d.id}/download`}
-                  className="rounded-md border border-line bg-white px-4 py-2.5 text-sm font-medium text-ink hover:bg-paper-deep"
+                  className="rounded-md border border-line bg-surface-strong px-4 py-2.5 text-sm font-medium text-ink hover:bg-teal-tint"
                 >
                   Download
                 </a>

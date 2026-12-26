@@ -39,14 +39,26 @@ Not built yet: `(marketing)` free readiness check, verify-email. Recipe for a ne
 - No direct DB, S3 or LLM access from the frontend, ever. Uploads use API-issued presigned URLs.
 - `"use client"` only at interactive leaves (forms, uploaders, toggles).
 
-## Design system (PDF §9)
-- Tokens in `src/app/globals.css` `@theme`: `ink`, `teal` (primary action), `brass` (progress),
-  `rust` (**genuine urgency only**), `paper` (background), `line`, `status-*`.
-  Use classes like `bg-paper text-ink`, `bg-teal`, `text-brass`. No raw hex in components.
-- Type: `font-serif` for headings/editorial, `font-sans` UI, `font-mono` for data labels
-  (deadlines, CGPA, confidence).
-- Components: status tags (On track / In progress / Needs attention), progress bars for profile
-  completeness & roadmap, row-cards instead of dense tables on mobile.
+## Design system ("glass" theme, December 2026; prototype `claude/ui-prototype-glass.html` in the Project)
+- Light and dark. Translucent surfaces (`glass`, `glass-strong` utilities) over a soft gradient body;
+  the theme follows the system until the visitor picks one (`data-theme` on `<html>`, set before paint
+  by the inline script in `app/layout.tsx`, switched by `components/ui/theme-toggle.tsx`).
+- Tokens in `src/app/globals.css`: CSS variables per theme, exposed through `@theme inline` as
+  `ink`, `ink-soft`, `teal` (primary action — blue in light, amber in dark; the name stayed so nothing
+  broke), `teal-strong`, `teal-tint`, `on-teal` (text on an accent fill), `brass` (progress),
+  `rust` (**genuine urgency only**), `paper`, `paper-deep` (inputs, quiet buttons), `surface`,
+  `surface-strong` (cards), `line`, `line-strong`, `status-{ok,progress,attention,uncertain}-{bg,fg}`.
+  Use classes like `bg-surface-strong text-ink`, `bg-teal text-on-teal`, `text-brass`. Never
+  `bg-white`/`text-white` (they do not follow the theme) and no raw hex in components.
+- Shell: `components/layout/app-shell.tsx` — glass sidebar (desktop), top bar with user chip, theme
+  switch and sign-out, pill navigation on phones, one glass content sheet. Pages keep their own
+  `mx-auto max-w-4xl px-4 py-8` wrapper inside the sheet.
+- Type: Inter everywhere (`font-display` = Inter at display weight for headings, `font-sans` UI),
+  `font-mono` for data labels (deadlines, CGPA, confidence). Radii: `rounded-xl` 18px sheets/cards,
+  `rounded-lg` 12px buttons, `rounded-md` 10px inputs.
+- Components: `StatusTag` tones ok / progress / attention / uncertain / plain, `Button` variants
+  primary / secondary / ghost, progress bars for profile completeness & roadmap, row-cards instead of
+  dense tables on mobile.
 
 ## Trust patterns (mandatory)
 - Every fact (deadline, requirement, fee, scholarship) shows a `SourceBadge`: source link,

@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: 'Universities · Admin' };
 export default function UniversitiesPage({ searchParams }: PageProps<'/admin/universities'>) {
   return (
     <main className="mx-auto flex w-full max-w-4xl flex-1 flex-col gap-6 px-4 py-8">
-      <h1 className="font-serif text-3xl text-ink">Universities</h1>
+      <h1 className="font-display text-3xl text-ink">Universities</h1>
       <Suspense fallback={<p className="text-ink/60">Loading universities…</p>}>
         <Universities searchParams={searchParams} />
       </Suspense>

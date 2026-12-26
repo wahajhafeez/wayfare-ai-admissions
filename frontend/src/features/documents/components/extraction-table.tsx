@@ -11,7 +11,7 @@ import { CONFIDENCE_TAGS, EXTRACTION_FIELD_LABELS } from '../labels';
 /** "What Wayfare read": every value with its confidence; low ones can be confirmed or corrected inline. */
 export function ExtractionTable({ documentId, fields }: { documentId: string; fields: ExtractedField[] }) {
   return (
-    <ul className="flex flex-col divide-y divide-line rounded-xl border border-line bg-white">
+    <ul className="flex flex-col divide-y divide-line rounded-xl border border-line bg-surface-strong">
       {fields.map((field) => (
         <li key={field.key} className="flex flex-col gap-2 p-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 sm:w-44">
@@ -57,7 +57,7 @@ function ConfirmField({ documentId, field }: { documentId: string; field: Extrac
           defaultValue={field.value ?? ''}
           maxLength={200}
           placeholder="Leave empty if it isn’t on the document"
-          className="w-full min-w-0 rounded-md border border-line bg-white px-3 py-2 font-mono text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/40"
+          className="w-full min-w-0 rounded-md border border-line bg-surface-strong px-3 py-2 font-mono text-sm text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/40"
         />
         <Button type="submit" pending={pending} className="shrink-0 px-3 py-2">
           Confirm

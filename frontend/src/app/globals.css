@@ -1,36 +1,213 @@
 @import "tailwindcss";
 
 /*
- * Wayfare design tokens (PDF §9). "An atlas / field-guide for your application",
- * not a generic SaaS dashboard. Use tokens via Tailwind classes (bg-paper, text-ink,
- * bg-teal, text-brass, text-rust …) — never hard-coded hex values in components.
- * Rust is reserved for genuine urgency; don't use it decoratively.
+ * Wayfare design tokens — "glass" theme (December 2026 revamp; prototype in the claude.ai
+ * Project: claude/ui-prototype-glass.html). macOS-style translucent surfaces over a soft
+ * gradient. Light: cool paper with a blue accent and amber for progress. Dark: deep slate-navy
+ * with amber (yellow) as the accent and a blue glow.
+ *
+ * Use tokens through Tailwind classes (bg-surface-strong, text-ink, bg-teal, text-brass,
+ * text-rust …) — never hard-coded hex values in components. "teal" keeps its name as the
+ * primary action colour even though it is now blue (light) / amber (dark), so every existing
+ * component and test keeps working. Rust is still reserved for genuine urgency.
+ *
+ * Theme: follows the system until the visitor picks one (data-theme on <html>, set before
+ * paint by the inline script in app/layout.tsx and toggled by components/ui/theme-toggle.tsx).
  */
-@theme {
-  --color-ink: #1f2937;        /* text / structure (ink navy) */
-  --color-teal: #1f6f68;       /* primary trust / action */
-  --color-teal-strong: #17524d;
-  --color-brass: #b8892f;      /* progress / achievement */
-  --color-rust: #b4493a;       /* genuine urgency only */
-  --color-paper: #f5f2ec;      /* warm paper background */
-  --color-paper-deep: #ece6da;
-  --color-line: #d8d0c0;
 
-  /* Status tags */
-  --color-status-ok-bg: #dcebe0;
-  --color-status-ok-fg: #2f6b45;
-  --color-status-progress-bg: #f3e3b8;
-  --color-status-progress-fg: #8a6516;
-  --color-status-attention-bg: #f3d9d3;
-  --color-status-attention-fg: #9a3a2c;
-
-  --font-serif: var(--font-source-serif), ui-serif, Georgia, serif;
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+:root {
+  --bg-a: #eef1f6;
+  --bg-b: #f7f4ee;
+  --glow-1: rgba(96, 150, 240, 0.22);
+  --glow-2: rgba(245, 196, 81, 0.2);
+  --paper: #eef1f6;
+  --paper-deep: rgba(255, 255, 255, 0.55);
+  --surface: rgba(255, 255, 255, 0.62);
+  --surface-strong: rgba(255, 255, 255, 0.86);
+  --ink: #1b2230;
+  --ink-soft: #5b6475;
+  --line: rgba(27, 34, 48, 0.1);
+  --line-strong: rgba(27, 34, 48, 0.18);
+  --teal: #2f6fdd;
+  --teal-strong: #1f55b5;
+  --teal-tint: rgba(47, 111, 221, 0.1);
+  --on-teal: #ffffff;
+  --brass: #d19a2a;
+  --rust: #d0563f;
+  --ok-bg: rgba(46, 160, 96, 0.14);
+  --ok-fg: #1f7a45;
+  --prog-bg: rgba(226, 170, 48, 0.18);
+  --prog-fg: #8a5f0d;
+  --att-bg: rgba(208, 86, 63, 0.14);
+  --att-fg: #a63d2a;
+  --unc-bg: rgba(90, 104, 140, 0.14);
+  --unc-fg: #44506e;
+  --shadow-glass: 0 10px 30px rgba(27, 34, 48, 0.08), 0 1px 2px rgba(27, 34, 48, 0.06);
+  --shadow-card: 0 1px 2px rgba(27, 34, 48, 0.05);
+  --blur: saturate(160%) blur(22px);
+  color-scheme: light;
 }
 
+/* Dark values, applied when the visitor chose dark, or follows a dark system theme. */
+:root[data-theme="dark"] {
+  --bg-a: #0d1220;
+  --bg-b: #141a2a;
+  --glow-1: rgba(84, 140, 255, 0.22);
+  --glow-2: rgba(245, 196, 81, 0.16);
+  --paper: #0f1424;
+  --paper-deep: rgba(255, 255, 255, 0.04);
+  --surface: rgba(255, 255, 255, 0.06);
+  --surface-strong: rgba(26, 32, 50, 0.85);
+  --ink: #eef1f8;
+  --ink-soft: #a0a9bd;
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.16);
+  --teal: #f5c451;
+  --teal-strong: #ffd97a;
+  --teal-tint: rgba(245, 196, 81, 0.12);
+  --on-teal: #1a1405;
+  --brass: #f5c451;
+  --rust: #ff8a73;
+  --ok-bg: rgba(86, 200, 140, 0.14);
+  --ok-fg: #8fe0b4;
+  --prog-bg: rgba(245, 196, 81, 0.14);
+  --prog-fg: #f1cf7a;
+  --att-bg: rgba(255, 138, 115, 0.14);
+  --att-fg: #ffb3a3;
+  --unc-bg: rgba(120, 160, 255, 0.14);
+  --unc-fg: #b6c8ff;
+  --shadow-glass: 0 12px 36px rgba(0, 0, 0, 0.35), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25);
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg-a: #0d1220;
+    --bg-b: #141a2a;
+    --glow-1: rgba(84, 140, 255, 0.22);
+    --glow-2: rgba(245, 196, 81, 0.16);
+    --paper: #0f1424;
+    --paper-deep: rgba(255, 255, 255, 0.04);
+    --surface: rgba(255, 255, 255, 0.06);
+    --surface-strong: rgba(26, 32, 50, 0.85);
+    --ink: #eef1f8;
+    --ink-soft: #a0a9bd;
+    --line: rgba(255, 255, 255, 0.09);
+    --line-strong: rgba(255, 255, 255, 0.16);
+    --teal: #f5c451;
+    --teal-strong: #ffd97a;
+    --teal-tint: rgba(245, 196, 81, 0.12);
+    --on-teal: #1a1405;
+    --brass: #f5c451;
+    --rust: #ff8a73;
+    --ok-bg: rgba(86, 200, 140, 0.14);
+    --ok-fg: #8fe0b4;
+    --prog-bg: rgba(245, 196, 81, 0.14);
+    --prog-fg: #f1cf7a;
+    --att-bg: rgba(255, 138, 115, 0.14);
+    --att-fg: #ffb3a3;
+    --unc-bg: rgba(120, 160, 255, 0.14);
+    --unc-fg: #b6c8ff;
+    --shadow-glass: 0 12px 36px rgba(0, 0, 0, 0.35), 0 1px 0 rgba(255, 255, 255, 0.04) inset;
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25);
+    color-scheme: dark;
+  }
+}
+
+/* Tailwind tokens, resolved at use time so they follow the theme above. */
+@theme inline {
+  --color-ink: var(--ink);
+  --color-ink-soft: var(--ink-soft);
+  --color-teal: var(--teal);
+  --color-teal-strong: var(--teal-strong);
+  --color-teal-tint: var(--teal-tint);
+  --color-on-teal: var(--on-teal);
+  --color-brass: var(--brass);
+  --color-rust: var(--rust);
+  --color-paper: var(--paper);
+  --color-paper-deep: var(--paper-deep);
+  --color-surface: var(--surface);
+  --color-surface-strong: var(--surface-strong);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+
+  --color-status-ok-bg: var(--ok-bg);
+  --color-status-ok-fg: var(--ok-fg);
+  --color-status-progress-bg: var(--prog-bg);
+  --color-status-progress-fg: var(--prog-fg);
+  --color-status-attention-bg: var(--att-bg);
+  --color-status-attention-fg: var(--att-fg);
+  --color-status-uncertain-bg: var(--unc-bg);
+  --color-status-uncertain-fg: var(--unc-fg);
+
+  --shadow-sm: var(--shadow-card);
+  --shadow-md: var(--shadow-glass);
+  --shadow-glass: var(--shadow-glass);
+
+  /* Inter everywhere (display weight for headings), JetBrains Mono for data labels. */
+  --font-display: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+/* Larger corners everywhere (prototype: 18px sheets, 12px controls, 10px inputs). */
+@theme {
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 18px;
+  --radius-2xl: 22px;
+  --radius-3xl: 26px;
+}
+
+/* Translucent surface: sidebar, top bar, content sheet, floating bars. */
+@utility glass {
+  background: var(--surface);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-glass);
+}
+@utility glass-strong {
+  background: var(--surface-strong);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow-glass);
+}
+
+html {
+  background: var(--bg-a);
+}
 body {
-  background: var(--color-paper);
-  color: var(--color-ink);
+  color: var(--ink);
   font-family: var(--font-sans);
+  background-color: var(--bg-a);
+  background-image:
+    radial-gradient(900px 600px at 8% -10%, var(--glow-1), transparent 60%),
+    radial-gradient(800px 600px at 100% 20%, var(--glow-2), transparent 60%),
+    linear-gradient(160deg, var(--bg-a), var(--bg-b));
+  background-attachment: fixed;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Headings: Inter at display weight, tight tracking (prototype h1–h3). */
+.font-display {
+  font-weight: 600;
+  letter-spacing: -0.022em;
+  text-wrap: balance;
+}
+
+:focus-visible {
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
 }

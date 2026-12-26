@@ -8,7 +8,7 @@ export default function SignInPage() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
-        <h1 className="font-serif text-3xl text-ink">Sign in</h1>
+        <h1 className="font-display text-3xl text-ink">Sign in</h1>
         <p className="text-sm text-ink/70">Pick up where you left off.</p>
       </div>
       <SignInForm />

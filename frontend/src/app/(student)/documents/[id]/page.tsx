@@ -41,7 +41,7 @@ async function DocumentReading({ params }: { params: PageProps<'/documents/[id]'
     <>
       <header className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="font-serif text-3xl text-ink">{DOCUMENT_TYPE_LABELS[doc.type]}</h1>
+          <h1 className="font-display text-3xl text-ink">{DOCUMENT_TYPE_LABELS[doc.type]}</h1>
           {tag && <StatusTag tone={tag.tone}>{tag.label}</StatusTag>}
         </div>
         <p className="truncate font-mono text-xs text-ink/70" title={doc.fileName}>
@@ -64,7 +64,7 @@ function Body({ doc, reading }: { doc: DocumentDto; reading: ExtractionDto | nul
 
   if (doc.status === 'processing') {
     return (
-      <section aria-live="polite" className="rounded-xl border border-line bg-white p-5">
+      <section aria-live="polite" className="rounded-xl border border-line bg-surface-strong p-5">
         <AutoRefresh />
         <p className="text-ink">Wayfare is reading this document. This usually takes under a minute.</p>
         <p className="mt-1 text-sm text-ink/70">This page updates by itself. You can leave and come back later.</p>
@@ -74,8 +74,8 @@ function Body({ doc, reading }: { doc: DocumentDto; reading: ExtractionDto | nul
 
   if (doc.status === 'uploaded' || doc.status === 'failed') {
     return (
-      <section aria-labelledby="read-heading" className="flex flex-col gap-4 rounded-xl border border-line bg-white p-5">
-        <h2 id="read-heading" className="font-serif text-xl text-ink">
+      <section aria-labelledby="read-heading" className="flex flex-col gap-4 rounded-xl border border-line bg-surface-strong p-5">
+        <h2 id="read-heading" className="font-display text-xl text-ink">
           Let Wayfare read this document
         </h2>
         {doc.status === 'failed' ? (
@@ -98,7 +98,7 @@ function Body({ doc, reading }: { doc: DocumentDto; reading: ExtractionDto | nul
   const lowCount = reading.fields.filter((f) => f.confidence === 'low' && !f.confirmedByStudent).length;
   return (
     <section aria-labelledby="reading-heading" className="flex flex-col gap-4">
-      <h2 id="reading-heading" className="font-serif text-xl text-ink">
+      <h2 id="reading-heading" className="font-display text-xl text-ink">
         What Wayfare read
       </h2>
       {!reading.typeMatches && (
@@ -115,7 +115,7 @@ function Body({ doc, reading }: { doc: DocumentDto; reading: ExtractionDto | nul
         </p>
       ) : (
         reading.typeMatches && (
-          <p className="rounded-md border-l-4 border-teal bg-white px-3 py-2 text-sm text-ink">
+          <p className="rounded-md border-l-4 border-teal bg-surface-strong px-3 py-2 text-sm text-ink">
             Everything Wayfare read is confirmed or was read clearly.
           </p>
         )

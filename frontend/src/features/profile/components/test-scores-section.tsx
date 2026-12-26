@@ -126,7 +126,7 @@ export function TestScoresSection({ scores }: { scores: TestScore[] }) {
               <TestScoreForm score={s} onDone={close} />
             </li>
           ) : (
-            <li key={s.id} className="flex flex-col gap-2 rounded-xl border border-line bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+            <li key={s.id} className="flex flex-col gap-2 rounded-xl border border-line bg-surface-strong p-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <p className="font-medium text-ink">{ENGLISH_TEST_LABELS[s.test]}</p>
                 <p className="font-mono text-xs text-ink/80">

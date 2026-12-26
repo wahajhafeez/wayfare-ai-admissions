@@ -6,8 +6,8 @@ export default function Loading() {
         Loading…
       </p>
       <div className="h-9 w-64 animate-pulse rounded-md bg-paper-deep motion-reduce:animate-none" />
-      <div className="h-28 animate-pulse rounded-xl bg-white/70 motion-reduce:animate-none" />
-      <div className="h-44 animate-pulse rounded-xl bg-white/70 motion-reduce:animate-none" />
+      <div className="h-28 animate-pulse rounded-xl bg-paper-deep motion-reduce:animate-none" />
+      <div className="h-44 animate-pulse rounded-xl bg-paper-deep motion-reduce:animate-none" />
     </main>
   );
 }

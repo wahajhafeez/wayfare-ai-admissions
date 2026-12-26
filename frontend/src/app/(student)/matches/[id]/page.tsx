@@ -39,7 +39,7 @@ async function Match({ params }: { params: PageProps<'/matches/[id]'>['params'] 
   return (
     <>
       <header className="flex flex-col gap-2">
-        <h1 className="font-serif text-3xl text-ink">{p.name}</h1>
+        <h1 className="font-display text-3xl text-ink">{p.name}</h1>
         <p className="text-ink/80">
           {p.university.name} · {p.university.city}, {p.university.countryCode}
         </p>
@@ -49,8 +49,8 @@ async function Match({ params }: { params: PageProps<'/matches/[id]'>['params'] 
         </div>
       </header>
 
-      <section className="flex flex-col gap-3 rounded-xl border border-line bg-white p-5">
-        <h2 className="font-serif text-xl text-ink">How you compare</h2>
+      <section className="flex flex-col gap-3 rounded-xl border border-line bg-surface-strong p-5">
+        <h2 className="font-display text-xl text-ink">How you compare</h2>
         {m.items.length === 0 && <p className="text-ink/70">No requirements verified for this program yet.</p>}
         <ul className="flex flex-col divide-y divide-line">
           {m.items.map((item) => (
@@ -69,8 +69,8 @@ async function Match({ params }: { params: PageProps<'/matches/[id]'>['params'] 
         </ul>
       </section>
 
-      <section className="flex flex-col gap-3 rounded-xl border border-line bg-white p-5">
-        <h2 className="font-serif text-xl text-ink">Deadlines</h2>
+      <section className="flex flex-col gap-3 rounded-xl border border-line bg-surface-strong p-5">
+        <h2 className="font-display text-xl text-ink">Deadlines</h2>
         {p.deadlines.length === 0 ? (
           <p className="text-ink/70">No verified deadlines yet — check the program page.</p>
         ) : (
@@ -88,8 +88,8 @@ async function Match({ params }: { params: PageProps<'/matches/[id]'>['params'] 
         )}
       </section>
 
-      <section className="flex flex-col gap-2 rounded-xl border border-line bg-white p-5 text-sm text-ink">
-        <h2 className="font-serif text-xl">About the program</h2>
+      <section className="flex flex-col gap-2 rounded-xl border border-line bg-surface-strong p-5 text-sm text-ink">
+        <h2 className="font-display text-xl">About the program</h2>
         <p>Taught in {p.languagesOfInstruction.map((l) => LANGUAGE_LABELS[l]).join(', ')}</p>
         <p>Tuition: {formatTuition(p)}{p.tuitionAppliesTo ? ` (${p.tuitionAppliesTo})` : ''}</p>
         {p.portal && <p>Apply via {p.portal.name}</p>}

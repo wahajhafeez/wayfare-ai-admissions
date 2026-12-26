@@ -28,18 +28,18 @@ function DashboardSkeleton() {
       <p className="sr-only" role="status">
         Loading your dashboard…
       </p>
-      <div className="h-36 animate-pulse rounded-2xl bg-teal/20 motion-reduce:animate-none" />
-      <div className="h-24 animate-pulse rounded-xl bg-white/70 motion-reduce:animate-none" />
+      <div className="h-36 animate-pulse rounded-xl bg-surface-strong motion-reduce:animate-none" />
+      <div className="h-24 animate-pulse rounded-xl bg-paper-deep motion-reduce:animate-none" />
       <div className="grid gap-3 sm:grid-cols-3">
         {[0, 1, 2].map((i) => (
-          <div key={i} className="h-24 animate-pulse rounded-xl bg-white/70 motion-reduce:animate-none" />
+          <div key={i} className="h-24 animate-pulse rounded-xl bg-paper-deep motion-reduce:animate-none" />
         ))}
       </div>
     </div>
   );
 }
 
-const card = 'rounded-xl border border-line bg-white p-5';
+const card = 'rounded-xl border border-line bg-surface-strong p-5';
 
 async function Dashboard() {
   const user = await requireUser();
@@ -72,25 +72,29 @@ async function Dashboard() {
 
   return (
     <>
-      <section className="rounded-2xl bg-teal p-6 text-white shadow-sm sm:p-8">
-        <p className="font-mono text-xs uppercase tracking-wide text-white/70">
+      <section className="relative overflow-hidden rounded-xl border border-line bg-surface-strong p-6 sm:p-8">
+        <div
+          aria-hidden
+          className="pointer-events-none absolute -right-20 -top-24 size-72 rounded-full bg-[radial-gradient(circle,var(--teal-tint),transparent_70%)]"
+        />
+        <p className="font-mono text-xs uppercase tracking-wide text-brass">
           {done} of {steps.length} steps done
         </p>
-        <h1 className="mt-1 font-serif text-3xl">Welcome, {firstName}</h1>
+        <h1 className="mt-1 font-display text-3xl text-ink">Welcome, {firstName}</h1>
         {now ? (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
-            <p className="max-w-md text-white/90">
-              Next: <span className="font-medium text-white">{now.title}</span>. {now.hint}.
+            <p className="max-w-md text-ink-soft">
+              Next: <span className="font-medium text-ink">{now.title}</span>. {now.hint}.
             </p>
             <Link
               href={now.href}
-              className="rounded-md bg-white px-5 py-2.5 text-sm font-medium text-teal-strong transition hover:bg-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+              className="rounded-lg bg-teal px-5 py-2.5 text-sm font-medium text-on-teal transition hover:bg-teal-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/40"
             >
               {now.cta} →
             </Link>
           </div>
         ) : (
-          <p className="mt-4 text-white/90">Every step is done. Keep an eye on your tasks and deadlines.</p>
+          <p className="mt-4 text-ink-soft">Every step is done. Keep an eye on your tasks and deadlines.</p>
         )}
       </section>
 
@@ -104,15 +108,15 @@ async function Dashboard() {
       <section className="grid gap-3 sm:grid-cols-3" aria-label="At a glance">
         <Link href="/profile" className={`${card} transition hover:border-teal/50 hover:shadow-sm`}>
           <p className="font-mono text-xs uppercase tracking-wide text-brass">Profile</p>
-          <p className="mt-1 font-serif text-2xl text-ink">{profile.completeness.percent}% filled in</p>
+          <p className="mt-1 font-display text-2xl text-ink">{profile.completeness.percent}% filled in</p>
           <div className="mt-3">
             <ProgressBar value={profile.completeness.percent} label="Profile completeness" />
           </div>
-          <p className="mt-2 text-xs text-ink/60">How much is filled in, not your chances.</p>
+          <p className="mt-2 text-xs text-ink-soft">How much is filled in, not your chances.</p>
         </Link>
         <Link href="/matches" className={`${card} transition hover:border-teal/50 hover:shadow-sm`}>
           <p className="font-mono text-xs uppercase tracking-wide text-brass">Programs</p>
-          <p className="mt-1 font-serif text-2xl text-ink">{shortlisted} on your list</p>
+          <p className="mt-1 font-display text-2xl text-ink">{shortlisted} on your list</p>
           <p className="mt-3 text-sm text-ink/70">
             {matches.profileReady
               ? `${matches.matches.length} verified ${matches.matches.length === 1 ? 'program' : 'programs'} checked against your profile`
@@ -121,7 +125,7 @@ async function Dashboard() {
         </Link>
         <Link href="/tasks" className={`${card} transition hover:border-teal/50 hover:shadow-sm`}>
           <p className="font-mono text-xs uppercase tracking-wide text-brass">Tasks</p>
-          <p className="mt-1 font-serif text-2xl text-ink">{tasks.length > 0 ? `${openTasks.length} to do` : 'Not started'}</p>
+          <p className="mt-1 font-display text-2xl text-ink">{tasks.length > 0 ? `${openTasks.length} to do` : 'Not started'}</p>
           <p className={`mt-3 text-sm ${atRisk.length > 0 ? 'font-medium text-status-attention-fg' : 'text-ink/70'}`}>
             {tasks.length === 0
               ? 'Tasks appear once your roadmap is built'
@@ -133,7 +137,7 @@ async function Dashboard() {
       </section>
 
       <section className={card} aria-labelledby="needs-title">
-        <h2 id="needs-title" className="font-serif text-xl text-ink">
+        <h2 id="needs-title" className="font-display text-xl text-ink">
           What needs you
         </h2>
         {needs.length === 0 ? (

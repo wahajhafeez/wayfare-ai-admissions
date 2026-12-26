@@ -16,7 +16,7 @@ export default function NewProgramPage({ searchParams }: PageProps<'/admin/progr
       <Link href="/admin/programs" className="text-sm font-medium text-teal underline-offset-4 hover:underline">
         ← All programs
       </Link>
-      <h1 className="font-serif text-3xl text-ink">Add a program</h1>
+      <h1 className="font-display text-3xl text-ink">Add a program</h1>
       <Suspense fallback={<p className="text-ink/60">Loading…</p>}>
         <NewProgram searchParams={searchParams} />
       </Suspense>
@@ -30,7 +30,7 @@ async function NewProgram({ searchParams }: { searchParams: PageProps<'/admin/pr
   const [unis, portals, sources] = await Promise.all([listUniversities(), listPortals(), listSources()]);
   if (unis.data.length === 0 || sources.data.length === 0) {
     return (
-      <p className="rounded-xl border border-line bg-white p-5 text-ink">
+      <p className="rounded-xl border border-line bg-surface-strong p-5 text-ink">
         First add {unis.data.length === 0 ? <Link href="/admin/universities" className="text-teal underline">a university</Link> : null}
         {unis.data.length === 0 && sources.data.length === 0 ? ' and ' : null}
         {sources.data.length === 0 ? <Link href="/admin/sources" className="text-teal underline">the official source page</Link> : null}.

@@ -1,5 +1,6 @@
 import { MATCH_DISCLAIMER } from '@wayfare/shared';
 import Link from 'next/link';
+import { ThemeToggle } from '@/components/ui/theme-toggle';
 
 // Public landing page. Every line here describes what the app does; nothing promises an outcome
 // (product rule 1) and no program, fee or deadline is quoted (product rule 2).
@@ -17,69 +18,74 @@ const PROMISES = [
 ] as const;
 
 const primary =
-  'rounded-md bg-white px-5 py-3 text-sm font-medium text-teal-strong transition hover:bg-paper focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70';
+  'rounded-lg border border-teal bg-teal px-5 py-3 text-sm font-medium text-on-teal transition hover:border-teal-strong hover:bg-teal-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/40';
+const quiet =
+  'rounded-lg border border-line-strong bg-paper-deep px-5 py-3 text-sm font-medium text-ink transition hover:bg-teal-tint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal/40';
 
 export default function Home() {
   return (
-    <div className="flex flex-1 flex-col">
-      <header className="mx-auto flex w-full max-w-5xl items-center justify-between px-4 py-4">
-        <span className="font-serif text-2xl text-ink">Wayfare</span>
-        <Link href="/sign-in" className="rounded-md border border-line bg-white px-4 py-2 text-sm font-medium text-ink transition hover:bg-paper-deep">
-          Sign in
-        </Link>
+    <div className="flex flex-1 flex-col p-2.5 md:p-4">
+      <header className="glass mx-auto flex w-full max-w-5xl items-center justify-between rounded-[14px] px-4 py-2">
+        <span className="font-display text-lg font-bold tracking-[-0.03em] text-ink">Wayfare</span>
+        <div className="flex items-center gap-2.5">
+          <ThemeToggle />
+          <Link
+            href="/sign-in"
+            className="rounded-lg border border-line-strong bg-paper-deep px-4 py-2 text-sm font-medium text-ink transition hover:bg-teal-tint"
+          >
+            Sign in
+          </Link>
+        </div>
       </header>
 
-      <main className="flex flex-1 flex-col gap-12 pb-16">
-        <section className="mx-auto w-full max-w-5xl px-4">
-          <div className="rounded-3xl bg-teal px-6 py-12 text-white shadow-sm sm:px-12 sm:py-16">
-            <p className="font-mono text-xs uppercase tracking-wide text-white/70">Pakistan → Germany and the Netherlands</p>
-            <h1 className="mt-3 max-w-2xl font-serif text-4xl leading-tight sm:text-5xl">Your admissions journey, mapped.</h1>
-            <p className="mt-4 max-w-xl text-lg text-white/90">
-              Know where you stand against each program’s real requirements, and exactly what to do next, from HEC attestation to
-              the application deadline.
-            </p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Link href="/sign-up" className={primary}>
-                Create your account →
-              </Link>
-              <Link
-                href="/sign-in"
-                className="rounded-md border border-white/40 px-5 py-3 text-sm font-medium text-white transition hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-              >
-                I already have an account
-              </Link>
-            </div>
+      <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-10 pb-16 pt-10 sm:pt-16">
+        <section className="flex max-w-2xl flex-col gap-5 px-2 sm:px-4">
+          <p className="font-mono text-xs uppercase tracking-wide text-brass">Pakistan → Germany and the Netherlands</p>
+          <h1 className="font-display text-4xl leading-[1.1] text-ink sm:text-5xl sm:tracking-[-0.035em]">
+            Your admissions journey, mapped.
+          </h1>
+          <p className="max-w-xl text-lg text-ink-soft">
+            Know where you stand against each program’s real requirements, and exactly what to do next, from HEC attestation to the
+            application deadline.
+          </p>
+          <div className="flex flex-wrap gap-3">
+            <Link href="/sign-up" className={primary}>
+              Create your account →
+            </Link>
+            <Link href="/sign-in" className={quiet}>
+              I already have an account
+            </Link>
           </div>
         </section>
 
-        <section aria-labelledby="how" className="mx-auto w-full max-w-5xl px-4">
-          <h2 id="how" className="font-serif text-2xl text-ink">
+        <section aria-labelledby="how" className="glass flex flex-col gap-4 rounded-xl p-5 sm:p-6">
+          <h2 id="how" className="font-display text-2xl text-ink">
             How it works
           </h2>
-          <ol className="mt-4 grid gap-4 sm:grid-cols-3">
+          <ol className="grid gap-4 sm:grid-cols-3">
             {STEPS.map(([n, title, text]) => (
-              <li key={n} className="rounded-xl border border-line bg-white p-5">
-                <span className="flex size-8 items-center justify-center rounded-full bg-brass/15 font-mono text-sm text-ink">{n}</span>
+              <li key={n} className="rounded-xl border border-line bg-surface-strong p-5 shadow-sm">
+                <span className="grid size-8 place-items-center rounded-full bg-status-progress-bg font-mono text-sm text-status-progress-fg">{n}</span>
                 <p className="mt-3 font-medium text-ink">{title}</p>
-                <p className="mt-1 text-sm text-ink/70">{text}</p>
+                <p className="mt-1 text-sm text-ink-soft">{text}</p>
               </li>
             ))}
           </ol>
         </section>
 
-        <section aria-labelledby="why" className="mx-auto w-full max-w-5xl px-4">
-          <h2 id="why" className="font-serif text-2xl text-ink">
+        <section aria-labelledby="why" className="glass flex flex-col gap-4 rounded-xl p-5 sm:p-6">
+          <h2 id="why" className="font-display text-2xl text-ink">
             What you can rely on
           </h2>
-          <ul className="mt-4 grid gap-4 sm:grid-cols-3">
+          <ul className="grid gap-4 sm:grid-cols-3">
             {PROMISES.map(([title, text]) => (
-              <li key={title} className="rounded-xl border border-line bg-white p-5">
+              <li key={title} className="rounded-xl border border-line bg-surface-strong p-5 shadow-sm">
                 <p className="font-medium text-ink">{title}</p>
-                <p className="mt-1 text-sm text-ink/70">{text}</p>
+                <p className="mt-1 text-sm text-ink-soft">{text}</p>
               </li>
             ))}
           </ul>
-          <p className="mt-4 max-w-3xl text-sm text-ink/70">{MATCH_DISCLAIMER}</p>
+          <p className="max-w-3xl border-t border-line pt-4 text-sm text-ink-soft">{MATCH_DISCLAIMER}</p>
         </section>
       </main>
     </div>

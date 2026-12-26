@@ -8,7 +8,7 @@ export default function SignUpPage() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
-        <h1 className="font-serif text-3xl text-ink">Create your account</h1>
+        <h1 className="font-display text-3xl text-ink">Create your account</h1>
         <p className="text-sm text-ink/70">
           See exactly where you stand for European programs, and what to do next. Wayfare never
           promises admission — it shows you what&apos;s verified and what&apos;s missing.

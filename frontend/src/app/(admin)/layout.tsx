@@ -1,6 +1,6 @@
-import Link from 'next/link';
-import { Suspense, type ReactNode } from 'react';
-import { SignOutButton } from '@/features/auth/components/sign-out-button';
+import type { ReactNode } from 'react';
+import { AppShell } from '@/components/layout/app-shell';
+import { NavLinks } from '@/features/journey/components/nav-links';
 import { getCurrentUser } from '@/lib/auth/current-user';
 
 const LINKS = [
@@ -13,36 +13,27 @@ const LINKS = [
 ] as const;
 
 // Each page checks the platform_admin role itself and 404s for everyone else. The navigation is
-// checked too, so that 404 doesn't come wrapped in a menu naming every admin area.
+// checked too, so that 404 doesn't come wrapped in a menu naming every admin area. The page is
+// rendered once, outside that check: only the menu waits for the session.
 export default function AdminLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="flex flex-1 flex-col">
-      <Suspense fallback={null}>
-        <AdminNav />
-      </Suspense>
+    <AppShell nav={(variant) => <AdminNav variant={variant} />} navLabel="Admin" home="/admin">
       {children}
-    </div>
+    </AppShell>
   );
 }
 
-async function AdminNav() {
+async function AdminNav({ variant }: { variant: 'side' | 'pills' }) {
   const user = await getCurrentUser();
   if (user?.role !== 'platform_admin') return null;
+  if (variant === 'pills') return <NavLinks links={LINKS} label="Admin" variant="pills" />;
   return (
-    <header className="border-b border-line bg-white/70">
-      <nav aria-label="Admin" className="mx-auto flex w-full max-w-4xl flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3">
-        <Link href="/admin" className="font-serif text-xl text-ink">
-          Wayfare
-        </Link>
-        {LINKS.map(([href, label]) => (
-          <Link key={href} href={href} className="text-sm text-ink/80 hover:text-ink">
-            {label}
-          </Link>
-        ))}
-        <div className="ml-auto">
-          <SignOutButton />
-        </div>
-      </nav>
-    </header>
+    <>
+      <p className="-mt-3 px-2 text-xs text-ink-soft">Verification desk</p>
+      <NavLinks links={LINKS} label="Admin" variant="side" />
+      <p className="mt-auto px-2 text-xs leading-relaxed text-ink-soft">
+        Every fact needs an official source. Conflicts are flagged, never resolved automatically.
+      </p>
+    </>
   );
 }

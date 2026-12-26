@@ -43,7 +43,7 @@ export function PlansForm({ profile, years }: { profile: Profile; years: number[
         <legend className="text-sm font-medium text-ink">I want to apply for a</legend>
         <div className="flex flex-wrap gap-2">
           {DEGREE_LEVELS.map((level) => (
-            <label key={level} className="flex cursor-pointer items-center gap-2 rounded-md border border-line bg-white px-3 py-2 text-sm has-[:checked]:border-teal has-[:checked]:bg-teal/5">
+            <label key={level} className="flex cursor-pointer items-center gap-2 rounded-md border border-line bg-surface-strong px-3 py-2 text-sm has-[:checked]:border-teal has-[:checked]:bg-teal/5">
               <input type="radio" name="targetDegreeLevel" value={level} defaultChecked={profile.targetDegreeLevel === level} className="accent-teal" />
               {DEGREE_LEVEL_LABELS[level]}
             </label>
@@ -56,7 +56,7 @@ export function PlansForm({ profile, years }: { profile: Profile; years: number[
         <legend className="text-sm font-medium text-ink">Countries I’m considering</legend>
         <div className="flex flex-wrap gap-2">
           {SUPPORTED_DESTINATIONS.map((c) => (
-            <label key={c} className="flex cursor-pointer items-center gap-2 rounded-md border border-line bg-white px-3 py-2 text-sm has-[:checked]:border-teal has-[:checked]:bg-teal/5">
+            <label key={c} className="flex cursor-pointer items-center gap-2 rounded-md border border-line bg-surface-strong px-3 py-2 text-sm has-[:checked]:border-teal has-[:checked]:bg-teal/5">
               <input type="checkbox" name="destinationCountries" value={c} defaultChecked={chosen.has(c)} className="accent-teal" />
               {COUNTRY_NAMES[c]}
             </label>

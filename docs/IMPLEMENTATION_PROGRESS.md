@@ -373,3 +373,26 @@ backend e2e 81 · frontend 42.
   binding beats Docker's `0.0.0.0` one, so the API saw `Connection terminated unexpectedly` while the container was healthy.
 - `backend/.env.example`, READMEs, HANDOFF, GOTCHAS (new row), DEVELOPMENT_GUIDELINES and the `local-setup` skill updated.
   Existing checkouts: change `DATABASE_URL` in `backend/.env` to `:5434`, then `pnpm run db:up` (recreates the port mapping).
+
+## 2026-12-23 — Dark "glass" theme (`feat/dark-glass-theme`)
+
+- The design system from `claude/ui-prototype-glass.html` (claude.ai Project) replaces the paper/teal/serif
+  one: translucent surfaces over a soft gradient, Inter everywhere, 18px radii, light **and** dark (amber
+  accent in dark, blue in light). The theme follows the system until the visitor picks one; the pick is kept
+  per browser and applied before paint (`app/layout.tsx`), switched by `components/ui/theme-toggle.tsx`.
+- `globals.css`: CSS variables per theme exposed through `@theme inline`, so every existing token class
+  follows the theme; new tokens `ink-soft`, `teal-tint`, `on-teal`, `surface`, `surface-strong`,
+  `line-strong`, `status-uncertain-*`; `glass` / `glass-strong` utilities; larger default radii.
+- `components/layout/app-shell.tsx`: glass sidebar (desktop), top bar with user chip, theme switch and
+  sign-out, pill navigation on phones, one content sheet. Used by the student and admin layouts; the admin
+  shell still renders only for `platform_admin`. Auth layout and landing page restyled to match.
+- Across 50 files: `bg-white` → `bg-surface-strong`, `text-white` → `text-on-teal`, `font-serif` →
+  `font-display`, `hover:bg-paper-deep` → `hover:bg-teal-tint`; `Button` gains `ghost` and `size`,
+  `StatusTag` gains `uncertain` and `plain`.
+- Deviation from PDF §9, on Wahaj's instruction (2026-12-19): no serif headings and no paper/teal palette any more;
+  Inter and the glass palette throughout. `.claude/CLAUDE.md` §8 and the `frontend-development` skill follow the code.
+- Review (2026-12-26, read-only security agent): no security defect; the one "fix first" (admin layout rendered the
+  page in both the Suspense fallback and the shell, so it remounted when the session resolved) is fixed — the page
+  renders once and only the admin menu waits for the session. Noted for deploy: allow the theme-init script by hash.
+- Checked: typecheck, lint, 42 frontend tests; every screen screenshotted on the review harness in light
+  and dark at 1280 px and 390 px (production build, Playwright). Not yet looked at on the Windows machine.

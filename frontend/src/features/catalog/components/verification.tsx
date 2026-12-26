@@ -83,7 +83,7 @@ export function FlagConflictForm({
 
 export function ConflictCard({ conflict }: { conflict: Conflict }) {
   return (
-    <article className="flex flex-col gap-3 rounded-lg border border-status-attention-bg bg-white p-4">
+    <article className="flex flex-col gap-3 rounded-lg border border-status-attention-bg bg-surface-strong p-4">
       <header className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="font-medium text-ink">
           {ENTITY_LABELS[conflict.entityType]} · {conflict.field}

@@ -56,7 +56,7 @@ async function Program({ params }: { params: PageProps<'/admin/programs/[id]'>['
     <>
       <header className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="font-serif text-3xl text-ink">{program.name}</h1>
+          <h1 className="font-display text-3xl text-ink">{program.name}</h1>
           <StatusTag tone={tag.tone}>{tag.label}</StatusTag>
         </div>
         <p className="text-ink/80">
@@ -68,7 +68,7 @@ async function Program({ params }: { params: PageProps<'/admin/programs/[id]'>['
         <SourceBadge source={program.source} />
         <details>
           <summary className="cursor-pointer text-sm text-teal">Flag a conflict about this program</summary>
-          <div className="mt-3 rounded-xl border border-line bg-white p-4">
+          <div className="mt-3 rounded-xl border border-line bg-surface-strong p-4">
             <FlagConflictForm entityType="program" entityId={program.id} source={program.source} sources={sources.data} />
           </div>
         </details>

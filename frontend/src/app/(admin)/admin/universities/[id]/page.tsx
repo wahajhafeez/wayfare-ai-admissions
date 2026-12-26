@@ -41,7 +41,7 @@ async function University({ params }: { params: PageProps<'/admin/universities/[
   return (
     <>
       <header>
-        <h1 className="font-serif text-3xl text-ink">{university.name}</h1>
+        <h1 className="font-display text-3xl text-ink">{university.name}</h1>
         <p className="text-ink/70">
           {university.city}, {university.country.name}
         </p>
