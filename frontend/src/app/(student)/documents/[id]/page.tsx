@@ -133,7 +133,7 @@ function Body({
         )
       )}
       <ExtractionTable documentId={doc.id} fields={reading.fields} />
-      {changes && <ProfileChangesForm documentId={doc.id} suggestions={changes} />}
+      {changes && <ProfileChangesForm documentId={doc.id} suggestions={changes} typeMatches={reading.typeMatches} />}
       <details className="text-sm text-ink/70">
         <summary className="cursor-pointer">Read it again</summary>
         <div className="mt-3">

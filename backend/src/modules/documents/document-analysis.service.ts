@@ -3,10 +3,12 @@ import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import {
   ERROR_CODES,
   MAX_ANALYSES_PER_DAY,
+  changeWasWritten,
   educationRecordInputSchema,
   isAnalyzable,
   mergeEducationChanges,
   mergeTestScoreChanges,
+  missingFromGroups,
   proposeProfileChanges,
   testScoreInputSchema,
   type ApplyExtractionRequest,
@@ -272,9 +274,7 @@ export class DocumentAnalysisService {
     body: ReviewExtractionRequest,
     meta: RequestMeta,
   ): Promise<ExtractionDto> {
-    const doc = await this.findOwnedOrThrow(userId, id);
-    const row = await this.repo.latestExtraction(doc.id);
-    if (!row || doc.status === 'processing') throw notFound('Reading');
+    const { doc, row } = await this.readingOrThrow(userId, id);
 
     const known = new Set(row.fields.map((f) => f.key));
     const unknown = body.fields
@@ -387,7 +387,21 @@ export class DocumentAnalysisService {
         })),
       );
     }
-    const chosen = before.changes.filter((c) => body.sourceKeys.includes(c.sourceKey));
+    // A group (the grade; a date's year and month) is taken whole or not at all.
+    const chosenKeys = new Set(body.sourceKeys);
+    const missing = missingFromGroups(before.changes, chosenKeys);
+    if (missing.length > 0) {
+      throw new AppException(
+        HttpStatus.BAD_REQUEST,
+        ERROR_CODES.VALIDATION_FAILED,
+        'These values only make sense together',
+        missing.map((key) => ({
+          path: ['sourceKeys', key],
+          message: 'Tick this too, or untick the values it belongs with',
+        })),
+      );
+    }
+    const chosen = before.changes.filter((c) => chosenKeys.has(c.sourceKey));
     const invalid = (issues: { path: PropertyKey[]; message: string }[]) =>
       new AppException(
         HttpStatus.BAD_REQUEST,
@@ -396,17 +410,32 @@ export class DocumentAnalysisService {
         issues.map((i) => ({ path: i.path.map(String), message: i.message })),
       );
 
+    // The schema may normalise a value away (a division on a CGPA record); only what it keeps
+    // counts as applied, so nothing is reported, confirmed or audited that was not written.
+    const notWritten = (saved: Record<string, unknown>) =>
+      chosen.filter((c) => !changeWasWritten(c, saved));
+    const refuse = (dropped: typeof chosen) =>
+      invalid(
+        dropped.map((c) => ({
+          path: [c.field],
+          message: 'Your profile has no place for this value under the chosen grading scheme',
+        })),
+      );
     if (linked.target === 'education_record') {
       const parsed = educationRecordInputSchema.safeParse(
         mergeEducationChanges(linked.record, chosen),
       );
       if (!parsed.success) throw invalid(parsed.error.issues);
+      const dropped = notWritten(parsed.data as Record<string, unknown>);
+      if (dropped.length > 0) throw refuse(dropped);
       await this.profiles.updateEducationRecord(userId, linked.record.id, parsed.data);
     } else {
       const parsed = testScoreInputSchema.safeParse(
         mergeTestScoreChanges(linked.score, chosen),
       );
       if (!parsed.success) throw invalid(parsed.error.issues);
+      const dropped = notWritten(parsed.data as Record<string, unknown>);
+      if (dropped.length > 0) throw refuse(dropped);
       await this.profiles.updateTestScore(userId, linked.score.id, parsed.data);
     }
 
@@ -448,10 +477,12 @@ export class DocumentAnalysisService {
     return { applied: [...applied], suggestions: after, extraction: toExtraction(updated, doc) };
   }
 
+  /** The current reading of a document that still stands: not mid-run, not rejected or failed since. */
   private async readingOrThrow(userId: string, id: string) {
     const doc = await this.findOwnedOrThrow(userId, id);
     const row = await this.repo.latestExtraction(doc.id);
-    if (!row || doc.status === 'processing') throw notFound('Reading');
+    if (!row || (doc.status !== 'extracted' && doc.status !== 'needs_review'))
+      throw notFound('Reading');
     return { doc, row };
   }
 
