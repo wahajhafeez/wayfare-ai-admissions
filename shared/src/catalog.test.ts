@@ -57,6 +57,9 @@ describe('catalog contracts', () => {
     const ok = { test: 'toefl_ibt', minOverall: 90, minSubscores: { writing: 22 }, sourceId: uuid };
     expect(languageRequirementInputSchema.safeParse(ok).success).toBe(true);
     expect(languageRequirementInputSchema.safeParse({ ...ok, minOverall: 121 }).success).toBe(false);
+    // TOEFL iBT requirements on the 1–6 scale (tests from 21 Jan 2026) are stated as the page states them.
+    expect(languageRequirementInputSchema.safeParse({ ...ok, minOverall: 4.5, minSubscores: { writing: 4 } }).success).toBe(true);
+    expect(languageRequirementInputSchema.safeParse({ ...ok, minOverall: 4.5, minSubscores: { writing: 22 } }).success).toBe(false);
     expect(
       languageRequirementInputSchema.safeParse({ test: 'duolingo', minOverall: 120, minSubscores: { reading: 100 }, sourceId: uuid }).success,
     ).toBe(false);

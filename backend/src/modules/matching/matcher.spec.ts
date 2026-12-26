@@ -158,6 +158,20 @@ describe('matcher', () => {
         [{ ...toefl, overall: 100 }],
       )?.verdict,
     ).toBe('uncertain');
+    // The score's scale follows its test date, not its number: a (legal, if odd) 0–120 total of 5
+    // from 2025 is not a 1–6 band of 5.
+    expect(
+      checkEnglish(
+        [langReq({ test: 'toefl_ibt', minOverall: 4.5, minSubscores: null })],
+        [{ ...toefl, overall: 5, subscores: null, testDate: '2025-11-30' }],
+      )?.verdict,
+    ).toBe('uncertain');
+    expect(
+      checkEnglish(
+        [langReq({ test: 'toefl_ibt', minOverall: 4.5, minSubscores: null })],
+        [{ ...toefl, overall: 5, subscores: null, testDate: '2026-03-02' }],
+      )?.verdict,
+    ).toBe('meets');
   });
 
   it('turns conflicts into "uncertain" and buckets without any score', () => {

@@ -5,6 +5,9 @@ import {
   MAX_TEST_SCORES,
   SUBSCORE_KEYS,
   TEST_SCORE_RULES,
+  TOEFL_IBT_BAND_SCALE,
+  TOEFL_IBT_BAND_SCALE_FROM,
+  scoreBandFor,
   TEST_STATUSES,
   type EnglishTest,
   type TestScore,
@@ -33,7 +36,15 @@ function TestScoreForm({ score, onDone }: { score?: TestScore; onDone: () => voi
     return result;
   }, IDLE);
   const e = state.fieldErrors ?? {};
-  const rules = TEST_SCORE_RULES[test];
+  const [testDate, setTestDate] = useState(score?.testDate ?? '');
+  // TOEFL iBT: 1–6 for tests from 21 Jan 2026, 0–120 before; the date picks the scale.
+  const rules = test === 'toefl_ibt' ? scoreBandFor(test, score?.overall ?? undefined, testDate || undefined) : TEST_SCORE_RULES[test];
+  const scaleHint =
+    test === 'toefl_ibt'
+      ? rules === TOEFL_IBT_BAND_SCALE
+        ? `${rules.min}–${rules.max} (tests from ${TOEFL_IBT_BAND_SCALE_FROM} are scored 1–6)`
+        : `${rules.min}–${rules.max} (tests before ${TOEFL_IBT_BAND_SCALE_FROM} are scored 0–120)`
+      : `${rules.min}–${rules.max}`;
 
   return (
     <form action={action} onSubmit={keepValuesOnSubmit(action)} noValidate className="flex flex-col gap-4 rounded-xl border border-line bg-paper/60 p-4">
@@ -67,7 +78,7 @@ function TestScoreForm({ score, onDone }: { score?: TestScore; onDone: () => voi
             min={rules.min}
             max={rules.max}
             defaultValue={score?.overall ?? ''}
-            hint={`${rules.min}–${rules.max}`}
+            hint={scaleHint}
             error={e.overall}
           />
           {rules.sub && (
@@ -90,7 +101,14 @@ function TestScoreForm({ score, onDone }: { score?: TestScore; onDone: () => voi
       )}
 
       {status !== 'planned' && (
-        <TextField label="Test date" name="testDate" type="date" defaultValue={score?.testDate ?? ''} error={e.testDate} />
+        <TextField
+          label="Test date"
+          name="testDate"
+          type="date"
+          defaultValue={score?.testDate ?? ''}
+          onChange={(ev) => setTestDate(ev.target.value)}
+          error={e.testDate}
+        />
       )}
 
       <div className="flex gap-2">

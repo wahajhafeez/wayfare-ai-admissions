@@ -5,7 +5,7 @@ import {
   englishTestSchema,
   intakeSeasonSchema,
   SUBSCORE_KEYS,
-  TEST_SCORE_RULES,
+  scoreBandFor,
 } from './profile.js';
 
 // Catalog (T5): countries, application portals, universities, programs and the facts attached to
@@ -375,7 +375,9 @@ export const languageRequirementInputSchema = z
     sourceId: z.uuid({ message: 'Choose the source for this requirement' }),
   })
   .superRefine((r, ctx) => {
-    const rules = TEST_SCORE_RULES[r.test];
+    // For TOEFL iBT the number decides the scale (1–6 from 21 Jan 2026, 0–120 before); the admin
+    // enters the requirement as the official page states it, on either scale.
+    const rules = scoreBandFor(r.test, r.minOverall);
     if (r.minOverall < rules.min || r.minOverall > rules.max) {
       ctx.addIssue({
         code: 'custom',

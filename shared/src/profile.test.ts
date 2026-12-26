@@ -78,6 +78,20 @@ describe('English test contract', () => {
     ).toBe(false);
   });
 
+  it('accepts TOEFL iBT on the scale its test date implies, never across scales', () => {
+    const taken = (overall: number, testDate: string, subscores?: Record<string, number>) =>
+      testScoreInputSchema.safeParse({ test: 'toefl_ibt', status: 'taken', overall, testDate, subscores });
+    // From 21 Jan 2026: 1–6 in half points, sections too.
+    expect(taken(4.5, '2026-03-02', { writing: 4 }).success).toBe(true);
+    expect(taken(100, '2026-03-02').success).toBe(false);
+    expect(taken(4.25, '2026-03-02').success).toBe(false);
+    expect(taken(4.5, '2026-03-02', { writing: 22 }).success).toBe(false);
+    // Before: 0–120, sections 0–30.
+    expect(taken(100, '2025-11-30', { writing: 22 }).success).toBe(true);
+    expect(taken(4.5, '2025-11-30').success).toBe(false);
+    expect(taken(100, '2025-11-30', { writing: 4.5 }).success).toBe(false); // sections are whole points on 0–30
+  });
+
   it('drops scores for booked or planned tests', () => {
     const s = testScoreInputSchema.parse({ test: 'toefl_ibt', status: 'booked', overall: 100, testDate: '2027-01-10' });
     expect(s.overall).toBeNull();
