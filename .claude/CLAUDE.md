@@ -66,7 +66,7 @@ Facts in the PDF about HEC fees, processes and deadlines are a **snapshot** — 
 | AI | One LLM provider behind an `LlmClient` port; narrow agents. Gemini for development (ADR-013) |
 | Tests | Vitest everywhere (backend unit + e2e with supertest); Playwright later for web e2e |
 | Lint/format | Backend: oxlint + prettier. Frontend: eslint (next config) |
-| Tooling | pnpm **12** workspaces (`pnpm-workspace.yaml`), Node 22+. Never npm or yarn (company rule 5.0) |
+| Tooling | pnpm **12** workspaces (`pnpm-workspace.yaml`), Node 22.22.3+ (`.nvmrc`). Never npm or yarn (company rule 5.0) |
 
 Full rationale and open decisions: `docs/ARCHITECTURE.md`.
 

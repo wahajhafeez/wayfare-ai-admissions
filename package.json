@@ -4,7 +4,7 @@
   "private": true,
   "description": "Wayfare — AI Admissions OS for Pakistani students applying to Europe",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.22.3"
   },
   "scripts": {
     "build": "pnpm --filter @wayfare/shared run build && pnpm --filter @wayfare/backend run build && pnpm --filter @wayfare/frontend run build",

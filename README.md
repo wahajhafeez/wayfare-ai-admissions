@@ -30,7 +30,7 @@ frontend gets all data from the backend API. Install and run everything from thi
 
 ## Quick start
 
-Requirements: Node 22+, pnpm 12 (never npm or yarn), Docker Desktop (open and running). Run everything from
+Requirements: Node 22.22.3+ (`.nvmrc` = 22.23.5; `@nestjs/schematics` 12.0.12 refuses older 22.x), pnpm 12 (never npm or yarn), Docker Desktop (open and running). Run everything from
 the repo root (the folder with this README), not from `backend/` or `frontend/`.
 
 First time:
