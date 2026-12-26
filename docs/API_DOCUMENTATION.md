@@ -79,8 +79,10 @@ Errors: `400 VALIDATION_FAILED` (with `details[]` of `{ path, message }`), `409 
 Body: `signInRequestSchema` — `{ email, password }`. Response `200` with the same shape as sign-up
 (`authSessionResponseSchema`). Wrong password and unknown email both return
 `401 INVALID_CREDENTIALS` with the same message and comparable timing. `429 RATE_LIMITED` from the per-address
-throttle **or** from the lockout: after 10 failures for one email inside 15 minutes (account or not) that email is locked
-for 15 minutes, the right password included; the response carries `Retry-After` and `details.retryAfterSeconds`.
+throttle **or** from the lockout: the 10th attempt for one email within 15 minutes of the first, with no success in
+between (account or not), locks that email for 15 minutes, the right password included; attempts are reserved before the
+password is checked, so parallel requests cannot exceed the 10. The response carries `Retry-After` and
+`details.retryAfterSeconds`.
 
 Every authenticated route also counts against a per-user budget (`USER_RATE_LIMIT_PER_MINUTE`, default 300 per minute,
 `429 RATE_LIMITED` beyond it) on top of any route-specific limit.

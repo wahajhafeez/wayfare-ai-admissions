@@ -114,12 +114,13 @@ Security:
 - [x] **(S) No account lockout; the per-IP throttle does not work behind the BFF.** With `TRUST_PROXY_HOPS=0`
   every user shares one bucket; with `1` the forwarded IP is client-controlled. Add a per-email failure
   counter. `backend/src/modules/auth/`, `frontend/src/lib/api/client.ts`. (fixed 2026-12-26, branch `feat/auth-hardening`)
-  `sign_in_failures` (migration 0009): 10 failures per normalized email in 15 min → 15 min lock, known or unknown email
-  alike, `429 RATE_LIMITED` + `Retry-After`, audit `auth.locked`; cleared on success; stale rows purged by the cleanup job.
+  `sign_in_failures` (migration 0009): each attempt is reserved atomically before the password check; the 10th attempt
+  per normalized email within 15 min of the first → 15 min lock, known or unknown email alike, `429 RATE_LIMITED` +
+  `Retry-After`, audit `auth.locked`; cleared on success; idle rows purged hourly by the cleanup job.
 - [x] **(S) Only sign-in and sign-up are rate-limited.** `GET /matches` runs about 6 queries per program on a
   pool of 10. Add a global throttle and batch the program loading. (throttle done 2026-12-26, branch `feat/auth-hardening`)
-  `UserRateLimitGuard` as a global guard after `SessionGuard`: `USER_RATE_LIMIT_PER_MINUTE` (default 300) per signed-in
-  user across every route. Batching the program loading in `GET /matches` is still open (P2).
+  `UserRateLimitGuard` as a global guard between `SessionGuard` and `RolesGuard`: `USER_RATE_LIMIT_PER_MINUTE` (default
+  300) per signed-in user across every route (one counter per user, not per handler). Batching the program loading in `GET /matches` is still open (P2).
 - [x] **Upload can be swapped after verification.** The presigned PUT URL stays valid after `/complete`.
   Copy to a final key or re-check the hash. `backend/src/modules/documents/documents.service.ts`. (fixed 2026-12-15) Checks run on a server-side copy under `<key>.verified`; only that copy is kept, and analysis re-checks the hash.
 - [x] **Malware scan only runs for analysed documents.** Scan in `completeUpload`. (fixed 2026-12-15)

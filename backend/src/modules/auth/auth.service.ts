@@ -27,12 +27,15 @@ import { UsersRepository } from './users.repository.js';
 
 /**
  * Lockout policy (security item "(S) No account lockout", 2026-12-26). Counted per normalized
- * email, known or not, so the response never says whether an account exists: 10 failures within
- * 15 minutes lock that email for 15 minutes; a correct password during the lock is refused too; a
- * successful sign-in clears the counter. The lock answers 429 with Retry-After (the same shape as
- * the per-address throttle), never a different 401. Trade-off, accepted: someone who knows a
- * victim's email can keep it locked for 15 minutes at a time — the per-address throttle on sign-in
- * and the audit trail ("auth.locked") are the mitigation until email (D6) allows a reset flow.
+ * email, known or not, so the response never says whether an account exists: the 10th attempt
+ * within 15 minutes of the first, with no success in between, locks that email for 15 minutes.
+ * Each attempt is reserved in the database BEFORE the password is checked, so a parallel burst
+ * cannot try more than 10 passwords per window; a correct password during the lock is refused too;
+ * a successful sign-in clears the counter. The lock answers 429 with Retry-After (the same shape
+ * as the per-address throttle), never a different 401. Trade-offs, accepted: someone who knows a
+ * victim's email can keep it locked for 15 minutes at a time, and "no lock after 10 attempts" tells
+ * an observer that someone signed in between — sign-up's 409 already reveals existence (D6). The
+ * per-address throttle on sign-in and the audit trail ("auth.locked") are the mitigation.
  */
 export const LOCKOUT = {
   threshold: 10,
@@ -108,10 +111,7 @@ export class AuthService {
     meta: RequestMeta,
     now = new Date(),
   ): Promise<AuthSessionResponse> {
-    const locked = await this.failures.find(input.email);
-    if (locked?.lockedUntil && locked.lockedUntil > now) {
-      throw lockedOut(locked.lockedUntil, now);
-    }
+    const attempt = await this.reserveAttempt(input.email, now);
 
     const user = await this.users.findActiveByEmail(input.email);
     const ok = user
@@ -119,26 +119,26 @@ export class AuthService {
       : await this.passwords.verifyAgainstDummy(input.password);
 
     if (!user || !ok) {
-      const state = await this.failures.recordFailure(input.email, now, LOCKOUT);
-      const justLocked =
-        !!state.lockedUntil && state.lockedUntil > now && state.failures === LOCKOUT.threshold;
+      // The reservation set the lock when this was the threshold-th attempt of the window.
+      const lockedUntil =
+        attempt.lockedUntil && attempt.lockedUntil > now ? attempt.lockedUntil : null;
       await this.audit.record({
-        action: justLocked ? 'auth.locked' : 'auth.sign_in_failed',
+        action: lockedUntil ? 'auth.locked' : 'auth.sign_in_failed',
         entityType: user ? 'user' : null,
         entityId: user?.id ?? null,
         metadata: {
           reason: user ? 'bad_password' : 'unknown_email',
-          failures: state.failures,
-          ...(justLocked ? { lockedUntil: state.lockedUntil?.toISOString() } : {}),
+          failures: attempt.failures,
+          ...(lockedUntil ? { lockedUntil: lockedUntil.toISOString() } : {}),
         },
         ip: meta.ip,
         requestId: meta.requestId,
       });
-      if (justLocked) throw lockedOut(state.lockedUntil!, now);
+      if (lockedUntil) throw lockedOut(lockedUntil, now);
       throw invalidCredentials();
     }
 
-    if (locked) await this.failures.clear(input.email);
+    await this.failures.clear(input.email);
     await this.sessions.deleteExpiredForUser(user.id, now);
     const session = await this.issueSession(user, meta);
     await this.audit.record({
@@ -150,6 +150,18 @@ export class AuthService {
       requestId: meta.requestId,
     });
     return session;
+  }
+
+  /** One reserved attempt, or 429 while the email is locked. */
+  private async reserveAttempt(email: string, now: Date) {
+    const first = await this.failures.reserveAttempt(email, now, LOCKOUT);
+    if (first) return first;
+    const current = await this.failures.find(email);
+    if (current?.lockedUntil && current.lockedUntil > now) throw lockedOut(current.lockedUntil, now);
+    // A concurrent success cleared the row between the two statements: one more try.
+    const second = await this.failures.reserveAttempt(email, now, LOCKOUT);
+    if (second) return second;
+    throw lockedOut(new Date(now.getTime() + LOCKOUT.lockMs), now);
   }
 
   async signOut(auth: AuthContext, meta: RequestMeta): Promise<void> {
@@ -181,9 +193,9 @@ export class AuthService {
     return this.sessions.deleteExpired(now);
   }
 
-  /** Maintenance job: failure counters with nothing in the last day. */
+  /** Maintenance job: counters idle for an hour hold no live window or lock (both are 15 min). */
   purgeStaleSignInFailures(now = new Date()): Promise<number> {
-    return this.failures.deleteStale(new Date(now.getTime() - 24 * 3_600_000));
+    return this.failures.deleteStale(new Date(now.getTime() - 3_600_000));
   }
 
   /** Used by SessionGuard on every authenticated request. */

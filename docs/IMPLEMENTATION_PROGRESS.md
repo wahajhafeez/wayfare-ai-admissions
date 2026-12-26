@@ -442,19 +442,26 @@ backend e2e 81 · frontend 42.
 ## 2026-12-26 — Sign-in lockout and per-user rate limit (`feat/auth-hardening`)
 
 - Migration `0009_t11_sign_in_failures`: `sign_in_failures(email pk, failures, first_failed_at, last_failed_at, locked_until)`.
-  `AuthService.signIn` counts failures per normalized email — whether or not an account exists, so the response never
-  says which — and locks the email for 15 minutes after 10 failures inside 15 minutes (`LOCKOUT` in `auth.service.ts`).
-  A locked email answers `429 RATE_LIMITED` with `Retry-After` even to the right password; the lock start is audited as
-  `auth.locked` (with `failures`, `lockedUntil`); a successful sign-in clears the row; the cleanup job purges rows with no
-  failure in 24 h (`purgeStaleSignInFailures`). The upsert is one atomic statement, so parallel attempts cannot skip the lock.
-- `UserRateLimitGuard` (global `APP_GUARD` after `SessionGuard`/`RolesGuard`): every authenticated request counts against
-  `USER_RATE_LIMIT_PER_MINUTE` (default 300) for that user, whatever the route; unauthenticated requests are not counted
-  (behind the BFF they share one address). Its counter key is prefixed so a route-level `@Throttle` (document completion)
-  keeps its own budget. `HttpExceptionFilter` sets `Retry-After` on any 429 `AppException` that carries `retryAfterSeconds`.
-- Tests: lockout at the tenth failure, right password refused while locked, unknown emails lock identically, success resets
-  the counter, per-user 429 on `GET /auth/me`, public routes uncounted (`test/auth.e2e-spec.ts`). Backend e2e 95 green.
-- Accepted trade-off: anyone who knows a victim's email can keep it locked 15 min at a time; the per-address sign-in
-  throttle and the `auth.locked` audit trail are the mitigation until email (D6) enables a reset flow.
+  `AuthService.signIn` **reserves** each attempt per normalized email in one atomic upsert *before* the password is
+  checked — whether or not an account exists, so the response never says which. The 10th attempt within 15 minutes of
+  the first, with no success in between, locks the email for 15 minutes (`LOCKOUT` in `auth.service.ts`); while locked the
+  upsert's `setWhere` matches nothing and the request answers `429 RATE_LIMITED` + `Retry-After` without touching argon2,
+  the right password included. So a parallel burst can verify at most 10 passwords per window (security review finding).
+  The lock start is audited as `auth.locked` (`failures`, `lockedUntil`); a success deletes the row; the cleanup job purges
+  rows idle for an hour (`purgeStaleSignInFailures`). The window and the expired lock both reset the count to 1.
+- `UserRateLimitGuard` (global `APP_GUARD` between `SessionGuard` and `RolesGuard`, so forbidden requests count too):
+  every authenticated request counts against `USER_RATE_LIMIT_PER_MINUTE` (default 300) for that user **across all
+  routes** (key `user-budget:<throttler>:user:<id>`, not the library's per-handler key); unauthenticated requests are not
+  counted (behind the BFF they share one address). A route-level `@Throttle` (document completion) keeps its own counter.
+  `HttpExceptionFilter` sets `Retry-After` on any 429 `AppException` that carries a finite `retryAfterSeconds`; the web
+  app's sign-in form shows the lock length (`rateLimitedMessage`).
+- Tests: lock at the 10th failure, right password refused while locked, unknown emails lock identically, 30 parallel
+  attempts → exactly 9×401 + 21×429 and one `auth.locked`, window counted from the first attempt and reset after an
+  expired lock (service called with an injected clock), purge, success resets, per-user 429 across two routes, 403s
+  counted, second user unaffected, public routes uncounted (`test/auth.e2e-spec.ts`).
+- Accepted trade-offs (reviewed): anyone who knows a victim's email can keep it locked 15 min at a time; "no lock after 10
+  attempts" tells an observer someone signed in between (sign-up's 409 already reveals existence — D6). Mitigation: the
+  per-address sign-in throttle and the audit trail.
 
 ## 2026-12-26 — Demo seed and ngrok diagnostics (`chore/demo-seed`)
 

@@ -52,7 +52,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       details = exception.details;
       // A lockout says how long to wait, like the throttle does.
       const retry = (details as { retryAfterSeconds?: unknown } | undefined)?.retryAfterSeconds;
-      if (status === HttpStatus.TOO_MANY_REQUESTS && typeof retry === 'number')
+      if (status === HttpStatus.TOO_MANY_REQUESTS && typeof retry === 'number' && Number.isFinite(retry))
         res.setHeader('Retry-After', String(Math.max(1, Math.ceil(retry))));
     } else if (exception instanceof ThrottlerException) {
       status = HttpStatus.TOO_MANY_REQUESTS;

@@ -7,7 +7,8 @@ import {
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { Roles } from '../src/common/decorators/auth.decorators.js';
-import { auditLogs, sessions, users } from '../src/database/schema/index.js';
+import { auditLogs, sessions, signInFailures, users } from '../src/database/schema/index.js';
+import { AuthService } from '../src/modules/auth/auth.service.js';
 import { createTestApp, type TestApp } from './helpers/test-app.js';
 
 @Controller('test-admin-only')
@@ -270,6 +271,68 @@ describe('Sign-in lockout (e2e)', () => {
     expect(tenth.body.error.code).toBe('RATE_LIMITED');
   });
 
+  it('reserves attempts before checking passwords, so a parallel burst cannot try more than 10', async () => {
+    const email = 'burst@example.com';
+    await http()
+      .post('/api/v1/auth/sign-up')
+      .send({ fullName: 'Burst', email, password: validUser.password })
+      .expect(201);
+    const locksBefore = (
+      await t.db.select().from(auditLogs).where(eq(auditLogs.action, 'auth.locked'))
+    ).length;
+    const results = await Promise.all(
+      Array.from({ length: 30 }, () => attempt(email, 'wrong password')),
+    );
+    const statuses = results.map((r) => r.status);
+    expect(statuses.filter((c) => c === 401)).toHaveLength(9);
+    expect(statuses.filter((c) => c === 429)).toHaveLength(21);
+    const locksAfter = (
+      await t.db.select().from(auditLogs).where(eq(auditLogs.action, 'auth.locked'))
+    ).length;
+    expect(locksAfter - locksBefore).toBe(1);
+    // Known and unknown emails answer the lock identically.
+    const known = await attempt(email, validUser.password).expect(429);
+    const unknown = await attempt('ghost@example.com', 'x'.repeat(12));
+    expect(known.body.error.message).toMatch(/Too many sign-in attempts/);
+    expect(known.headers['retry-after']).toBeDefined();
+    expect(unknown.status).toBe(401);
+  });
+
+  it('counts the window from the first attempt and forgets expired locks', async () => {
+    const service = t.app.get(AuthService);
+    const meta = { ip: '127.0.0.1', requestId: 'test', userAgent: 'vitest' };
+    const email = 'window@example.com';
+    const t0 = new Date('2026-12-26T10:00:00Z');
+    const at = (minutes: number) => new Date(t0.getTime() + minutes * 60_000);
+    const fail = async (when: Date) => {
+      try {
+        await service.signIn({ email, password: 'wrong password' }, meta, when);
+        throw new Error('signed in with a wrong password');
+      } catch (e) {
+        return e as { getStatus(): number };
+      }
+    };
+
+    // Nine failures spread over 14 minutes, then one more at minute 16: the window has passed, so
+    // this is a fresh attempt 1, not the locking 10th.
+    for (let i = 0; i < 9; i += 1) await fail(at(i * 1.5));
+    const late = await fail(at(16));
+    expect(late.getStatus()).toBe(401);
+
+    // Lock it, then come back after the lock: a fresh window again.
+    for (let i = 0; i < 9; i += 1) await fail(at(17));
+    const locked = await fail(at(17.5));
+    expect(locked.getStatus()).toBe(429);
+    const afterLock = await fail(at(17.5 + 15.1));
+    expect(afterLock.getStatus()).toBe(401);
+
+    // The stale-row purge removes idle counters (this one and whatever earlier tests left).
+    expect(await service.purgeStaleSignInFailures(at(17.5 + 15.1 + 61))).toBeGreaterThanOrEqual(1);
+    expect(
+      await t.db.select().from(signInFailures).where(eq(signInFailures.email, email)),
+    ).toHaveLength(0);
+  });
+
   it('a successful sign-in clears the counter', async () => {
     const email = 'recovers@example.com';
     await http()
@@ -290,19 +353,41 @@ describe('Per-user rate limit (e2e)', () => {
   });
   afterAll(() => t.close());
 
-  it('returns 429 RATE_LIMITED once a signed-in user exceeds the per-minute budget on any route', async () => {
+  it('returns 429 RATE_LIMITED once a signed-in user exceeds the per-minute budget across routes', async () => {
+    const signUp = (email: string) =>
+      request(t.app.getHttpServer())
+        .post('/api/v1/auth/sign-up')
+        .send({ fullName: 'Busy Bee', email, password: validUser.password })
+        .expect(201)
+        .then((res) => authSessionResponseSchema.parse(res.body).session.token);
+    const a = await signUp('busy@example.com');
+    const b = await signUp('calm@example.com');
+    const get = (token: string, path: string) =>
+      request(t.app.getHttpServer()).get(path).set('Authorization', `Bearer ${token}`);
+    // One budget per user, not per route: two routes, four calls in all.
+    await get(a, '/api/v1/auth/me').expect(200);
+    await get(a, '/api/v1/profiles/me').expect(200);
+    await get(a, '/api/v1/auth/me').expect(200);
+    await get(a, '/api/v1/profiles/me').expect(200);
+    const limited = await get(a, '/api/v1/auth/me').expect(429);
+    expect(apiErrorSchema.parse(limited.body).error.code).toBe('RATE_LIMITED');
+    // Refused requests count too (the budget runs before RolesGuard)…
+    // …and another user on the same address is not affected.
+    await get(b, '/api/v1/auth/me').expect(200);
+  });
+
+  it('counts forbidden requests against the budget', async () => {
     const res = await request(t.app.getHttpServer())
       .post('/api/v1/auth/sign-up')
-      .send({ fullName: 'Busy Bee', email: 'busy@example.com', password: validUser.password })
+      .send({ fullName: 'Nosy', email: 'nosy@example.com', password: validUser.password })
       .expect(201);
-    const { token } = authSessionResponseSchema.parse(res.body).session;
-    const me = () =>
+    const token = authSessionResponseSchema.parse(res.body).session.token;
+    const admin = () =>
       request(t.app.getHttpServer())
-        .get('/api/v1/auth/me')
+        .get('/api/v1/admin/universities')
         .set('Authorization', `Bearer ${token}`);
-    for (let i = 0; i < 4; i++) await me().expect(200);
-    const limited = await me().expect(429);
-    expect(apiErrorSchema.parse(limited.body).error.code).toBe('RATE_LIMITED');
+    for (let i = 0; i < 4; i++) await admin().expect(403);
+    await admin().expect(429);
   });
 
   it('does not count unauthenticated requests against the per-user budget', async () => {

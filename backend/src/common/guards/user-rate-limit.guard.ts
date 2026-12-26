@@ -41,10 +41,9 @@ export class UserRateLimitGuard extends UserThrottlerGuard {
       ...props,
       limit: this.env.USER_RATE_LIMIT_PER_MINUTE,
       ttl: 60_000,
-      // Its own counter: a route-level UserThrottlerGuard on the same handler keys on the same
-      // tracker and throttler name, and sharing the row would count every request twice.
-      generateKey: (context, tracker, name) =>
-        `user-budget:${this.generateKey(context, tracker, name)}`,
+      // One counter per user across every route (the library default keys per handler), and a
+      // different key from the route-level UserThrottlerGuard so nothing is counted twice.
+      generateKey: (_context, tracker, name) => `user-budget:${name}:${tracker}`,
     });
   }
 }

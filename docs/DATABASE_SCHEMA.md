@@ -42,11 +42,11 @@ Expired rows for a user are deleted on their next sign-in; a periodic cleanup jo
 | Column | Type | Notes |
 |---|---|---|
 | `email` | text PK | normalized email, whether or not a user exists for it |
-| `failures` | int not null default 0 | failures inside the current 15-minute window |
+| `failures` | int not null default 0 | attempts since the last success, inside the current 15-minute window (reserved before the password check) |
 | `first_failed_at`, `last_failed_at` | timestamptz not null | `last_failed_at` indexed (cleanup) |
 | `locked_until` | timestamptz | set at the 10th failure; sign-in answers 429 until then |
 
-Cleared on a successful sign-in; rows with no failure in 24 h are purged by the cleanup job. Policy lives in
+Deleted on a successful sign-in; rows idle for an hour are purged by the cleanup job. Policy lives in
 `AuthService` (`LOCKOUT`), not in SQL.
 
 ### `audit_logs` (T1) — append-only, no `updated_at`

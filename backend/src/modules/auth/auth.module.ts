@@ -15,7 +15,7 @@ import { UsersRepository } from './users.repository.js';
 @Module({
   imports: [
     AuditModule,
-    // Only applied where a route opts in with @UseGuards (sign-in, sign-up, document complete).
+    // Per-address limits where a route opts in (sign-in, sign-up) and the per-user budget below.
     RateLimitModule,
   ],
   controllers: [AuthController],
@@ -25,11 +25,11 @@ import { UsersRepository } from './users.repository.js';
     UsersRepository,
     SessionsRepository,
     SignInFailuresRepository,
-    // Order matters: authenticate first, then authorize.
+    // Order matters: authenticate, count the request against the user's budget (so refused
+    // requests count too), then authorize.
     { provide: APP_GUARD, useClass: SessionGuard },
-    { provide: APP_GUARD, useClass: RolesGuard },
-    // Then the per-user budget: needs req.auth, which SessionGuard set.
     { provide: APP_GUARD, useClass: UserRateLimitGuard },
+    { provide: APP_GUARD, useClass: RolesGuard },
   ],
   exports: [AuthService, UsersRepository, PasswordService],
 })
